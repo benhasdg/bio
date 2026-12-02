@@ -1,0 +1,1711 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>File Compression | Ben Heine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@50..150,100..900&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,600;1,400&display=swap">
+<style>
+/* Layout: the page behaves like the thing it explains. The title is set in a variable-width face and is drawn
+   exactly as wide as the live compressed size of the text in the hero box; the hatched remainder is what was
+   squeezed out. Below, a narrow ledger column carries the year of each idea (it sticks while you read), and a
+   wide column carries prose (40rem) and full-width workbenches. Each part opens with its own real byte counts. */
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{
+  --bg:#EEF0F6; --fg:#15172E; --muted:#565A76; --line:#C7CBDC; --panel:#FAFBFE; --chip:#E0E3EF;
+  --accent:#C2185B; --teal:#0A6F7D; --amber:#8F5B00;
+  --accent-t:rgba(194,24,91,.14); --teal-t:rgba(10,111,125,.17); --amber-t:rgba(170,110,0,.22);
+  --f-disp:"Anybody","Arial Narrow","Helvetica Neue",Arial,sans-serif;
+  --f-body:"IBM Plex Sans","Segoe UI",Helvetica,Arial,sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Consolas,Menlo,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0F1021; --fg:#E7E8F4; --muted:#9A9EBC; --line:#2D3050; --panel:#16182D; --chip:#23264A;
+    --accent:#FF6FA8; --teal:#56CBD8; --amber:#EDB44C;
+    --accent-t:rgba(255,111,168,.2); --teal-t:rgba(86,203,216,.2); --amber-t:rgba(237,180,76,.24);
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0F1021; --fg:#E7E8F4; --muted:#9A9EBC; --line:#2D3050; --panel:#16182D; --chip:#23264A;
+  --accent:#FF6FA8; --teal:#56CBD8; --amber:#EDB44C;
+  --accent-t:rgba(255,111,168,.2); --teal-t:rgba(86,203,216,.2); --amber-t:rgba(237,180,76,.24);
+  color-scheme:dark;
+}
+html{scroll-padding-top:1rem}
+body{margin:0;background:var(--bg);color:var(--fg);font:400 1.0625rem/1.66 var(--f-body);-webkit-font-smoothing:antialiased}
+.page{max-width:68rem;margin:0 auto;padding-block:0 5rem;padding-left:max(16px,env(safe-area-inset-left,0px),3vw);padding-right:max(16px,env(safe-area-inset-right,0px),3vw)}
+p{margin:0 0 1.05em}
+a{color:var(--accent);text-underline-offset:.16em}
+strong{font-weight:600}
+code,.mono{font-family:var(--f-mono)}
+code{font-size:.86em;background:var(--chip);padding:.1em .34em;border-radius:2px;overflow-wrap:anywhere}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* ---------- hero ---------- */
+.hero{padding-top:clamp(1.6rem,5vw,3.4rem)}
+.kick{font:500 .78rem/1.4 var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 .9rem}
+.titlebar{display:flex;align-items:stretch;overflow:hidden}
+h1{flex:none;margin:0;font:900 clamp(2.1rem,8vw,6rem)/.84 var(--f-disp);font-stretch:100%;text-transform:uppercase;white-space:nowrap;letter-spacing:-.01em;transition:font-stretch .55s cubic-bezier(.2,.75,.15,1)}
+.saved{flex:1;min-width:0;margin:.35rem 0 .35rem .5rem;border:1px dashed var(--accent);background:repeating-linear-gradient(-45deg,var(--accent-t) 0 7px,transparent 7px 14px);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.saved span{font:600 clamp(.7rem,1.5vw,.95rem)/1.1 var(--f-mono);color:var(--accent);white-space:nowrap;padding:0 .4rem}
+.saved.none{flex:0;border:0;margin-left:0}
+.gauge{font:500 .84rem/1.5 var(--f-mono);color:var(--muted);margin:.7rem 0 0}
+.gauge b{color:var(--fg);font-weight:600}
+.dek{font-size:clamp(1.15rem,2.1vw,1.38rem);line-height:1.48;max-width:42rem;margin:1.6rem 0 1.4rem;text-wrap:pretty}
+.press{display:grid;gap:.6rem;max-width:52rem}
+.press label{font:500 .84rem/1.4 var(--f-mono);color:var(--muted)}
+textarea,input[type=text]{width:100%;font:400 .9rem/1.5 var(--f-mono);color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:2px;padding:.55rem .65rem;resize:vertical}
+.row{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center}
+button{font:500 .82rem/1.2 var(--f-mono);color:var(--fg);background:transparent;border:1px solid var(--fg);border-radius:2px;padding:.42em .75em;cursor:pointer}
+button:hover{background:var(--chip)}
+button.on{background:var(--fg);color:var(--bg)}
+button:disabled{opacity:.3;cursor:default}
+.listing{margin:2.4rem 0 0;overflow-x:auto}
+.listing table{border-collapse:collapse;font:400 .86rem/1.5 var(--f-mono);font-variant-numeric:tabular-nums;min-width:22rem}
+.listing caption{text-align:left;color:var(--muted);padding-bottom:.3rem;caption-side:top}
+.listing th{font-weight:500;color:var(--muted);text-align:right;padding:.1rem 1.2rem .25rem 0;border-bottom:1px solid var(--line)}
+.listing td{text-align:right;padding:.16rem 1.2rem .16rem 0}
+.listing th:last-child,.listing td:last-child{text-align:left;padding-right:0}
+.listing tfoot td{border-top:1px solid var(--line);color:var(--muted)}
+.listing a{color:var(--fg);font-weight:600}
+.listing a:hover{color:var(--accent)}
+
+/* ---------- parts ---------- */
+.part{margin-top:clamp(4rem,9vw,7rem)}
+.ph{border-top:2px solid var(--fg);padding-top:.7rem;overflow:hidden;margin-bottom:2.2rem}
+.entry{font:500 .8rem/1.5 var(--f-mono);color:var(--muted);margin:0 0 .5rem;font-variant-numeric:tabular-nums}
+.entry b{color:var(--accent);font-weight:600}
+h2{margin:0;font:900 clamp(2.5rem,9vw,5.6rem)/.86 var(--f-disp);font-stretch:62%;text-transform:uppercase;white-space:nowrap;transition:font-stretch 1s cubic-bezier(.2,.75,.15,1)}
+h2.wide{font-stretch:125%}
+.lede{font-size:1.2rem;line-height:1.5;max-width:40rem;margin:1.1rem 0 0;color:var(--fg);text-wrap:pretty}
+.sec{display:grid;grid-template-columns:8.5rem minmax(0,1fr);column-gap:2.2rem;margin-top:3.2rem}
+.lg{position:sticky;top:1rem;align-self:start;display:grid;gap:.4rem}
+.lg b{font:800 3.5rem/.82 var(--f-disp);font-stretch:50%;color:var(--accent);font-variant-numeric:tabular-nums}
+.lg span{font:400 .74rem/1.45 var(--f-mono);color:var(--muted)}
+.body{min-width:0}
+.body>p,.body>h3,.body>ul,.body>ol{max-width:40rem}
+h3{font:700 clamp(1.5rem,3.2vw,1.95rem)/1.08 var(--f-disp);font-stretch:78%;margin:0 0 .8rem;text-wrap:balance}
+.body ul{padding-left:1.2rem;margin:0 0 1.05em}
+.body li{margin-bottom:.35em}
+@media (max-width:760px){
+  .sec{grid-template-columns:minmax(0,1fr);row-gap:.7rem}
+  .lg{position:static;display:flex;align-items:baseline;gap:.8rem;flex-wrap:wrap}
+  .lg b{font-size:2.6rem}
+  .lg br{display:none}
+  .lg span{flex:1;min-width:8rem}
+}
+
+/* ---------- workbenches ---------- */
+figure.bench{margin:1.7rem 0 2.2rem;background:var(--panel);border:1px solid var(--line);border-radius:2px;padding:1rem 1.1rem 1.1rem;display:grid;gap:.85rem;min-width:0}
+.bench>*{min-width:0}
+.tag{font:600 .72rem/1.3 var(--f-mono);letter-spacing:.09em;text-transform:uppercase;color:var(--teal);margin:0}
+figcaption{font-size:.9rem;line-height:1.5;color:var(--muted);max-width:44rem}
+.out{font:400 .86rem/1.55 var(--f-mono);font-variant-numeric:tabular-nums;margin:0}
+.out b{font-weight:600;color:var(--accent)}
+.out i{font-style:normal;color:var(--teal);font-weight:600}
+.scroll{overflow-x:auto}
+label.l{font:500 .8rem/1.4 var(--f-mono);color:var(--muted);display:grid;gap:.3rem}
+select,input[type=range]{accent-color:var(--accent)}
+select{font:500 .82rem var(--f-mono);color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:2px;padding:.3em .4em}
+
+/* bars shared by several figures */
+.bars{display:grid;gap:.4rem}
+.bar{display:grid;grid-template-columns:minmax(7rem,13rem) minmax(0,1fr) auto;gap:.7rem;align-items:center;font:400 .82rem/1.3 var(--f-mono);font-variant-numeric:tabular-nums}
+.bar .trk{height:.95rem;background:var(--chip);position:relative;overflow:hidden}
+.bar .trk i{position:absolute;inset:0 auto 0 0;background:var(--teal);transition:width .35s}
+.bar.hot .trk i{background:var(--accent)}
+.bar .v{text-align:right;min-width:7.5rem}
+@media (max-width:560px){.bar{grid-template-columns:minmax(0,1fr) auto}.bar .trk{grid-column:1/-1;grid-row:2}}
+
+/* morse */
+.morse{display:grid;grid-template-columns:repeat(auto-fill,minmax(3.6rem,1fr));gap:1px;background:var(--line);border:1px solid var(--line)}
+.morse div{background:var(--panel);padding:.45rem .3rem .4rem;display:grid;gap:.25rem;justify-items:center}
+.morse b{font:800 1.35rem/1 var(--f-disp);font-stretch:80%}
+.morse .sig{display:flex;gap:3px;align-items:center;height:8px}
+.morse .sig i{height:5px;width:5px;border-radius:50%;background:var(--accent)}
+.morse .sig i.d{width:14px;border-radius:2px}
+.morse small{font:400 .68rem/1 var(--f-mono);color:var(--muted)}
+
+/* entropy histogram */
+.hist{columns:2 15rem;column-gap:1.6rem}
+.hrow{display:grid;grid-template-columns:1.4rem minmax(0,1fr) 6.6rem;gap:.5rem;align-items:center;font:400 .8rem/1.5 var(--f-mono);break-inside:avoid;font-variant-numeric:tabular-nums}
+.hrow .trk{height:.7rem;background:var(--chip)}
+.hrow .trk i{display:block;height:100%;background:var(--teal)}
+.hrow span:last-child{text-align:right;color:var(--muted)}
+
+/* guessing game */
+.board{display:flex;flex-wrap:wrap;gap:3px 2px}
+.gc{display:grid;justify-items:center;width:1.3rem}
+.gc b{font:600 1.05rem/1.3 var(--f-mono)}
+.gc i{font:400 .68rem/1.2 var(--f-mono);font-style:normal;color:var(--muted);min-height:.85rem}
+.gc.sp b{color:var(--muted)}
+.gc.now b{background:var(--accent);color:var(--bg);width:100%;text-align:center}
+.gc.todo b{color:var(--line)}
+.keys{display:flex;flex-wrap:wrap;gap:4px}
+.keys button{min-width:2.1rem;padding:.5em 0;text-align:center}
+.keys button.sp{min-width:5rem}
+
+/* huffman */
+.tree svg{display:block;margin:0 auto;max-width:100%;height:auto}
+.tree line{stroke:var(--muted);stroke-width:1.3}
+.tree line.on{stroke:var(--accent);stroke-width:2.2}
+.tree text.e{paint-order:stroke;stroke:var(--panel);stroke-width:4px;stroke-linejoin:round}
+.tree circle{fill:var(--panel);stroke:var(--fg);stroke-width:1.3}
+.tree rect{fill:var(--chip);stroke:var(--fg);stroke-width:1.3}
+.tree .new circle{fill:var(--accent);stroke:var(--accent)}
+.tree .new text{fill:var(--bg)}
+.tree .nxt circle,.tree .nxt rect{stroke:var(--amber);stroke-width:3}
+.tree text{font:500 12px var(--f-mono);fill:var(--fg);text-anchor:middle}
+.tree text.e{fill:var(--teal);font-weight:600;font-size:11.5px}
+.tree text.e.on{fill:var(--accent)}
+.tree .lf{cursor:pointer}
+.tree .lf.on rect{stroke:var(--accent);stroke-width:2.4}
+.tree text.cd{fill:var(--accent);font-weight:600;font-size:11px}
+.tree text.c{fill:var(--muted);font-size:10.5px}
+table.t{border-collapse:collapse;font:400 .82rem/1.45 var(--f-mono);font-variant-numeric:tabular-nums}
+table.t th{font-weight:500;color:var(--muted);text-align:left;padding:.15rem 1.1rem .3rem 0;border-bottom:1px solid var(--line);white-space:nowrap}
+table.t td{padding:.14rem 1.1rem .14rem 0;vertical-align:top}
+table.t td.n,table.t th.n{text-align:right}
+table.t tr.hi td{color:var(--accent);font-weight:600}
+.bits{font:400 .8rem/1.6 var(--f-mono);overflow-wrap:anywhere;margin:0}
+.bits i{font-style:normal;color:var(--teal)}
+.bits b{font-weight:400;color:var(--accent)}
+
+/* arithmetic */
+.arows{display:grid;gap:0}
+.arow{display:grid;grid-template-columns:1.2rem minmax(0,1fr) 11.5rem;gap:.6rem;align-items:center;font:400 .76rem/1.2 var(--f-mono);font-variant-numeric:tabular-nums}
+.abar{display:flex;height:1.25rem;background:var(--chip)}
+.abar span{overflow:hidden;text-align:center;line-height:1.25rem;border-right:1px solid var(--panel);min-width:0;color:var(--muted)}
+.abar span.pk{background:var(--accent);color:var(--bg);font-weight:600}
+.arow .iv{color:var(--muted);text-align:right}
+.azoom{display:grid;grid-template-columns:1.2rem minmax(0,1fr) 11.5rem;gap:.6rem;height:11px}
+.azoom svg{display:block;width:100%;height:11px;overflow:visible}
+.azoom polygon{fill:var(--accent-t);stroke:var(--accent);stroke-width:1;stroke-opacity:.45;vector-effect:non-scaling-stroke}
+@media (max-width:560px){.azoom{grid-template-columns:1.2rem minmax(0,1fr)}}
+@media (max-width:560px){.arow{grid-template-columns:1.2rem minmax(0,1fr)}.arow .iv{display:none}}
+
+/* rle */
+.grid{display:grid;grid-template-columns:repeat(32,1fr);gap:1px;background:var(--line);border:1px solid var(--line);max-width:36rem;touch-action:none;cursor:crosshair;user-select:none}
+.grid i{aspect-ratio:1;background:var(--panel)}
+.grid i.on{background:var(--fg)}
+.runs{font:400 .74rem/1.5 var(--f-mono);margin:0;color:var(--muted);white-space:pre}
+.rle{display:grid;grid-template-columns:minmax(0,36rem) minmax(9rem,1fr);gap:1rem;align-items:start}
+.rle .runs{display:grid;grid-template-rows:repeat(16,1fr);align-items:center;line-height:1;padding:1px 0;align-self:stretch}
+.rle .runs span{white-space:pre}
+@media (max-width:640px){.rle{grid-template-columns:minmax(0,1fr)}.rle .runs{line-height:1.5;display:block;max-height:none}.rle .runs span{display:block}}
+.runs b{color:var(--fg);font-weight:600}
+
+/* lz77 */
+.lzt{font:400 1rem/2 var(--f-mono);white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+.lzt span{padding:.18em 0;border-bottom:2px solid transparent}
+.lzt .mat{background:var(--teal-t)}
+.lzt .todo{opacity:.3}
+.lzt .old{opacity:.5}
+.lzt .src{background:var(--amber-t);border-bottom-color:var(--amber)}
+.lzt .cur{background:var(--accent);color:var(--bg)}
+.lzt .cur.src{border-bottom-color:var(--amber)}
+.chips{display:flex;flex-wrap:wrap;gap:3px;font:400 .76rem/1.2 var(--f-mono)}
+.chips span{padding:.22em .36em;background:var(--chip);border-radius:2px}
+.chips .m{background:var(--teal-t);color:var(--teal);font-weight:600}
+.chips .now{outline:2px solid var(--accent)}
+.chips .todo{opacity:.3}
+.key{display:flex;flex-wrap:wrap;gap:.3rem 1rem;font:400 .74rem/1.3 var(--f-mono);color:var(--muted)}
+.key i{display:inline-block;width:.9em;height:.9em;vertical-align:-.1em;margin-right:.35em}
+
+/* bwt */
+.bwt{display:flex;gap:1.6rem;flex-wrap:wrap}
+.bwt pre{font:400 .82rem/1.42 var(--f-mono);margin:0}
+.bwt h4{font:500 .74rem/1.3 var(--f-mono);color:var(--muted);margin:0 0 .35rem;letter-spacing:.05em;text-transform:uppercase}
+.bwt b{font-weight:600;color:var(--accent);background:var(--accent-t)}
+.bwt b.r1{color:var(--teal);background:var(--teal-t)}
+.runout span{padding:.05em .08em;border-radius:2px;background:var(--accent-t);color:var(--accent)}
+.runout span.r1{background:var(--teal-t);color:var(--teal)}
+.runout span.l{box-shadow:inset 0 -2px 0 currentColor}
+.bwt u{text-decoration:none;color:var(--muted)}
+
+/* heat */
+.heat{font:400 .98rem/1.9 var(--f-mono);white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+.heat span{background:color-mix(in srgb,var(--accent) calc(var(--h)*100%),transparent);padding:.2em 0}
+
+/* pigeonholes */
+.pig{display:grid;grid-template-columns:1fr 1fr;gap:1.2rem;max-width:30rem}
+.pigmap svg{display:block;width:100%;max-width:26rem;height:auto}
+.pigmap text{font:500 12.5px var(--f-mono);fill:var(--fg);text-anchor:middle;dominant-baseline:central}
+.pigmap text.h{font-size:10.5px;fill:var(--muted);letter-spacing:.05em}
+.pigmap rect{fill:var(--chip)}
+.pigmap rect.x{fill:var(--accent)}
+.pigmap text.x{fill:var(--bg)}
+.pigmap path{fill:none;stroke:var(--muted);stroke-width:1.2}
+.pigmap path.x{stroke:var(--accent);stroke-width:1.8;stroke-dasharray:4 3}
+.pigmap text.bad{fill:var(--accent);font-size:11px;text-anchor:start}
+.pig h4{font:500 .74rem/1.3 var(--f-mono);color:var(--muted);margin:0 0 .4rem;text-transform:uppercase;letter-spacing:.05em}
+.pig div div{display:flex;flex-wrap:wrap;gap:4px}
+.pig span{font:500 .82rem/1 var(--f-mono);padding:.34em .45em;background:var(--chip);border-radius:2px}
+.pig span.x{background:var(--accent);color:var(--bg)}
+
+/* dct */
+.dct{display:flex;gap:1rem;flex-wrap:wrap}
+.dct div{flex:1 1 9rem;max-width:17rem;display:grid;gap:.3rem}
+.dct canvas{width:100%;aspect-ratio:1;image-rendering:pixelated;border:1px solid var(--line);display:block}
+.dct span{font:500 .74rem/1.3 var(--f-mono);color:var(--muted)}
+
+/* masking chart, motion, streaming */
+.chart svg{display:block;width:100%;min-width:520px;height:auto}
+.chart .ax{stroke:var(--line);stroke-width:1}
+.chart text{font:400 11px var(--f-mono);fill:var(--muted)}
+.chart .quiet{fill:none;stroke:var(--muted);stroke-width:1.2;stroke-dasharray:4 4}
+.chart .mask{fill:var(--accent-t);stroke:var(--accent);stroke-width:1.8}
+.chart .stem{stroke:var(--teal);stroke-width:3}
+.chart .dot{fill:var(--teal)}
+.chart .gone{opacity:.28}
+.chart .loud{stroke:var(--fg);stroke-width:5}
+.chart .loudd{fill:var(--fg)}
+.sliders{display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:.7rem 1.4rem}
+label.chk{font:500 .8rem/1.4 var(--f-mono);color:var(--muted);display:flex;align-items:center;gap:.45rem}
+#abr-c{display:block;width:100%;height:230px;border:1px solid var(--line);background:var(--bg)}
+
+/* reference */
+.speed .trk{height:.7rem;background:var(--chip);min-width:6rem}
+.cbits .trk{height:.5rem;margin-top:.3rem;max-width:12rem;background:var(--chip)}
+.cbits .trk i{display:block;height:100%;background:var(--accent)}
+.scat svg{display:block;width:100%;max-width:40rem;height:auto}
+.scat .ax{stroke:var(--line);stroke-width:1}
+.scat text{font:400 11px var(--f-mono);fill:var(--muted)}
+.scat text.n{fill:var(--fg);font-weight:600;font-size:12px}
+.scat circle{fill:var(--teal)}
+.scat circle.z{fill:var(--accent)}
+.scat text.z{fill:var(--accent)}
+.scat .better{fill:var(--teal);font-weight:600}
+.scat .bz{fill:var(--teal-t)}
+.speed .trk i{display:block;height:100%;background:var(--teal)}
+ol.tl{list-style:none;padding:0;margin:0;columns:2 20rem;column-gap:2.4rem;max-width:none}
+ol.tl li{display:grid;grid-template-columns:3.2rem minmax(0,1fr);gap:.6rem;break-inside:avoid;padding:.32rem 0;border-bottom:1px solid var(--line);font-size:.93rem;line-height:1.4;margin:0}
+ol.tl b{font:800 1.15rem/1.15 var(--f-disp);font-stretch:60%;color:var(--accent);font-variant-numeric:tabular-nums}
+footer{margin-top:4rem;border-top:1px solid var(--line);padding-top:1rem;font:400 .78rem/1.5 var(--f-mono);color:var(--muted)}
+@media (prefers-reduced-motion: reduce){h1,h2,.bar .trk i{transition:none}}
+
+/* zip bomb */
+.bomb{display:grid;grid-template-columns:minmax(0,330px) minmax(0,1fr);gap:1.2rem;align-items:start}
+@media (max-width:640px){.bomb{grid-template-columns:1fr}}
+#bomb-cv{display:block;width:100%;max-width:330px}
+.bside{display:grid;gap:.8rem;align-content:start}
+ol.bsteps{list-style:none;margin:0;padding:0;display:grid;gap:2px;font:400 .82rem/1.35 var(--f-mono);font-variant-numeric:tabular-nums}
+ol.bsteps li{display:grid;grid-template-columns:4.6rem minmax(0,1fr) auto;gap:.6rem;padding:.32rem .5rem;color:var(--muted);border-left:3px solid transparent}
+ol.bsteps li span{font-size:.72rem;letter-spacing:.06em;text-transform:uppercase}
+ol.bsteps li b{font-weight:500}
+ol.bsteps li i{font-style:normal}
+ol.bsteps li.done{color:var(--fg)}
+ol.bsteps li.now{color:var(--fg);background:var(--accent-t);border-left-color:var(--accent)}
+ol.bsteps li.now b,ol.bsteps li.now i{color:var(--accent);font-weight:600}
+.bbtns{display:flex;flex-wrap:wrap;gap:.5rem}
+.bdisk{display:grid;gap:.45rem}
+#bomb-disk{display:block;width:100%}
+</style>
+<link rel="icon" type="image/png" href="../favicon.png">
+<style>
+.bheine-site-nav{display:flex;align-items:center;gap:.65rem;padding:.55rem 1.25rem;font:500 13px/1.2 system-ui,-apple-system,"Segoe UI",sans-serif;border-bottom:1px solid rgba(128,128,128,.22);position:relative;z-index:50}
+.bheine-site-nav a{color:inherit;text-decoration:none;opacity:.78;transition:opacity .15s}
+.bheine-site-nav a:hover,.bheine-site-nav a:focus-visible{opacity:1;text-decoration:underline;text-underline-offset:3px}
+.bheine-site-nav span{opacity:.4}
+</style>
+</head>
+<body>
+<nav class="bheine-site-nav" aria-label="Site navigation"><a href="/">← bheine.net</a><span aria-hidden="true">·</span><a href="../blog.html">All posts</a></nav>
+<div class="page">
+
+<header class="hero">
+  <p class="kick">How files get smaller · 1838 to now</p>
+  <div class="titlebar" id="titlebar">
+    <h1 id="title"><span>Compression</span></h1>
+    <div class="saved" id="saved" aria-hidden="true"><span id="savedlab"></span></div>
+  </div>
+  <p class="gauge" id="gauge" aria-live="polite"><b id="h-in">–</b> bytes in → <b id="h-out">–</b> bytes out. <span id="h-note">The title is drawn as wide as the compressed result.</span></p>
+
+  <p class="dek">A zip file is a small miracle you stopped noticing. The same bytes come back out, yet fewer went in. This page is about how that works, who worked it out, and where it stops working.</p>
+
+  <div class="press">
+    <label for="src">Type or paste anything. Your browser compresses it with DEFLATE, the method inside every .zip, and the title above shrinks to match.</label>
+    <textarea id="src" rows="5" spellcheck="false"></textarea>
+    <div class="row" id="samples">
+      <button type="button" data-s="prose" class="on">Prose</button>
+      <button type="button" data-s="song">A song that repeats</button>
+      <button type="button" data-s="log">A server log</button>
+      <button type="button" data-s="rand">Random characters</button>
+    </div>
+  </div>
+
+  <nav class="listing" aria-label="Contents">
+    <table>
+      <caption>Contents, listed the way <code>unzip -v</code> would. The sizes are this page's own text, measured just now.</caption>
+      <thead><tr><th>Length</th><th>Size</th><th>Saved</th><th>Name</th></tr></thead>
+      <tbody id="toc"></tbody>
+      <tfoot id="tocfoot"></tfoot>
+    </table>
+  </nav>
+</header>
+
+<!-- ============================================================ 1 -->
+<section class="part" id="redundancy">
+  <header class="ph">
+    <p class="entry">1/7 · <span data-entry>measuring…</span></p>
+    <h2>Redundancy</h2>
+    <p class="lede">Compression is possible because most data says less than it appears to. Some symbols turn up far more often than others, and what comes next can often be guessed from what came before. Every method on this page exploits one of those two facts.</p>
+  </header>
+
+  <article class="sec" id="morse">
+    <aside class="lg"><b>1838</b><span>Samuel Morse<br>Alfred Vail</span></aside>
+    <div class="body">
+      <h3>Short codes for common letters</h3>
+      <p>The first widely used compression scheme was built for copper wire. Telegraph operators were paid by the message and every dot and dash took time to key, so Morse and his assistant Alfred Vail wanted the common letters to be quick. The story goes that Vail settled the question by visiting a newspaper print shop in Morristown, New Jersey, and counting how many pieces of type the printer kept for each letter. The printer had thousands of E's and only a couple of hundred Z's.</p>
+      <p>So E became a single dot and T a single dash, while Q and Z got four signals each. A message in Morse code takes noticeably less time than it would if every letter were the same length. Nobody called it compression, but the principle has never changed: <strong>spend few symbols on what is likely and many on what is rare</strong>.</p>
+      <figure class="bench">
+        <p class="tag">International Morse code, letters ordered from most to least common in English</p>
+        <div class="morse" id="morsefig"></div>
+        <figcaption>The number under each letter is how long it takes to send, counted in dot-lengths. The codes mostly get longer as the letters get rarer. O is the obvious exception.</figcaption>
+      </figure>
+    </div>
+  </article>
+
+  <article class="sec" id="entropy">
+    <aside class="lg"><b>1948</b><span>Claude Shannon<br>Bell Labs</span></aside>
+    <div class="body">
+      <h3>A unit for surprise</h3>
+      <p>Morse and Vail worked by feel. A century later Claude Shannon turned the feel into arithmetic. In <cite>A Mathematical Theory of Communication</cite> he argued that the information in a message has nothing to do with its meaning. It is a measure of how surprised you are by each symbol. A symbol that shows up with probability <var>p</var> carries log<sub>2</sub>(1/<var>p</var>) bits. A coin flip carries one bit. A letter you were certain of carries none.</p>
+      <p>Average that surprise over a whole source and you get its <strong>entropy</strong>, <var>H</var> = −Σ <var>p</var> log<sub>2</sub> <var>p</var>, in bits per symbol. Shannon proved that entropy is a hard floor. No code that looks at one symbol at a time can use fewer bits on average, and a good code can get as close to it as you like. For the first time engineers knew what they were aiming at, and how far off they were.</p>
+      <figure class="bench">
+        <p class="tag">Try it · entropy meter</p>
+        <label class="l" for="ent-in">Text to measure
+          <input type="text" id="ent-in" maxlength="200" spellcheck="false" value="the rain in spain stays mainly in the plain">
+        </label>
+        <div class="row" id="ent-pre">
+          <button type="button" data-v="aaaaaaaaaaaaaaaaaaaaaaaa">One letter</button>
+          <button type="button" data-v="abababababababababababab">Two letters</button>
+          <button type="button" data-v="the rain in spain stays mainly in the plain">English</button>
+          <button type="button" data-v="the quick brown fox jumps over a lazy dog">Every letter once</button>
+        </div>
+        <p class="out" id="ent-out"></p>
+        <div class="hist" id="ent-hist"></div>
+        <figcaption>Each row is one character, how often it appears, and the bits it deserves. Rare characters deserve long codes. Try a single repeated letter: the entropy falls to zero, because nothing about the text is a surprise.</figcaption>
+      </figure>
+    </div>
+  </article>
+
+  <article class="sec" id="guess">
+    <aside class="lg"><b>1951</b><span>Claude Shannon<br>Bell Labs</span></aside>
+    <div class="body">
+      <h3>How predictable is English?</h3>
+      <p>Counting letters one at a time puts English at about 4.1 bits per letter. Shannon suspected the real figure was much lower, because letters are not independent. After a Q you expect a U. After “THE KETTLE BEGAN TO WHIST” you expect an L.</p>
+      <p>He measured this with a parlour game. He hid a passage from a book, asked a person to guess the next letter, and wrote down how many guesses each letter took. A fluent reader gets most letters on the first try. From the guess counts he worked out that English carries somewhere between 0.6 and 1.3 bits per letter. Three quarters of every English text is predictable from the rest.</p>
+      <figure class="bench" id="game" tabindex="0">
+        <p class="tag">Try it · Shannon's guessing game</p>
+        <div class="board" id="g-board"></div>
+        <div class="keys" id="g-keys"></div>
+        <p class="out" id="g-out" aria-live="polite"></p>
+        <div class="row"><button type="button" id="g-new">New sentence</button></div>
+        <figcaption>Guess the highlighted letter. The number under each solved letter is how many tries you needed, exactly as Shannon printed his results. You can also type on a keyboard after clicking the panel. Choosing blindly among 27 symbols would cost 4.75 bits a letter.</figcaption>
+      </figure>
+      <p>That gap, between 4.1 bits and roughly 1, is the whole story of what followed. A code built on letter counts alone leaves most of the saving on the table. The better a compressor is at predicting what comes next, the closer it gets to the real floor.</p>
+    </div>
+  </article>
+</section>
+
+<!-- ============================================================ 2 -->
+<section class="part" id="codes">
+  <header class="ph">
+    <p class="entry">2/7 · <span data-entry>measuring…</span></p>
+    <h2>Codes</h2>
+    <p class="lede">Shannon proved that efficient codes exist without saying how to build the best one. The construction came from a student trying to get out of an exam.</p>
+  </header>
+
+  <article class="sec" id="huffman">
+    <aside class="lg"><b>1952</b><span>David Huffman<br>MIT</span></aside>
+    <div class="body">
+      <h3>The term paper that beat the professor</h3>
+      <p>In 1951 Robert Fano offered his information theory class at MIT a choice: sit the final exam, or write a term paper finding the most efficient way to assign binary codes to symbols. He did not mention that he and Shannon had both tried and only found a method that was good, not best. Their approach, now called Shannon–Fano coding, worked from the top down by splitting the symbols into two groups of roughly equal weight.</p>
+      <p>David Huffman, a graduate student, worked on it for months and was about to give up and revise for the exam when he saw it backwards. Start at the bottom. Take the two rarest symbols and join them into one node whose weight is their sum. Repeat until a single tree remains. Reading the path from the root to a symbol, left for 0 and right for 1, gives its code. Rare symbols end up deep in the tree with long codes, and no code is the beginning of another, so the bits can be read back without separators.</p>
+      <p>The result is provably the best possible code that gives every symbol a whole number of bits. Huffman coding is still the last stage of ZIP, PNG, JPEG and MP3.</p>
+      <figure class="bench">
+        <p class="tag">Try it · build a Huffman tree</p>
+        <label class="l" for="huf-in">Message
+          <input type="text" id="huf-in" maxlength="48" spellcheck="false" value="she sells sea shells">
+        </label>
+        <div class="row">
+          <button type="button" id="huf-reset">Start over</button>
+          <button type="button" id="huf-step">Join the two lightest</button>
+          <button type="button" id="huf-all">Finish</button>
+        </div>
+        <p class="out" id="huf-status" aria-live="polite"></p>
+        <div class="tree scroll" id="huf-tree"></div>
+        <div class="scroll" id="huf-table"></div>
+        <p class="bits" id="huf-bits"></p>
+        <figcaption>Squares are characters with their counts underneath. Circles are joins, labelled with the combined count. The two outlined nodes are the next to be joined. Start over and step through to watch the tree grow from the leaves up. On the finished tree, click a character to trace its code down from the root.</figcaption>
+      </figure>
+    </div>
+  </article>
+
+  <article class="sec" id="arithmetic">
+    <aside class="lg"><b>1976</b><span>Jorma Rissanen, IBM<br>Richard Pasco, Stanford</span></aside>
+    <div class="body">
+      <h3>Fractions of a bit</h3>
+      <p>Huffman's one weakness is the whole-bit rule. If a symbol turns up 90% of the time it deserves about 0.15 bits, but a Huffman code cannot give it less than one. On very lopsided data that waste is most of the output.</p>
+      <p>Arithmetic coding removes the rule by encoding the whole message as a single number. Start with the interval from 0 to 1. Divide it among the symbols in proportion to their probabilities, and zoom in to the slice belonging to the first symbol. Divide that slice the same way and zoom in again for the second. Likely symbols have wide slices, so they narrow the interval only a little. At the end you send any number that lies inside the final interval, and the narrower the interval, the more binary digits that takes.</p>
+      <figure class="bench">
+        <p class="tag">Try it · narrow the interval</p>
+        <label class="l" for="ari-in">Message, up to 12 characters
+          <input type="text" id="ari-in" maxlength="12" spellcheck="false" value="AAAAABAAAA">
+        </label>
+        <div class="arows" id="ari-rows"></div>
+        <p class="out" id="ari-out"></p>
+        <figcaption>Each row is the previous row's highlighted slice, stretched to full width. A real coder also has to tell the decoder where the message ends and what the probabilities were, which this picture leaves out.</figcaption>
+      </figure>
+      <p>The idea had circulated since the early 1960s, and Rissanen and Pasco independently made it practical in 1976. It then spent two decades fenced in by patents, most of them IBM's. That is why JPEG files almost never use the arithmetic mode their standard defines, and why the first version of bzip was withdrawn and rewritten around Huffman codes.</p>
+    </div>
+  </article>
+</section>
+
+<!-- ============================================================ 3 -->
+<section class="part" id="repetition">
+  <header class="ph">
+    <p class="entry">3/7 · <span data-entry>measuring…</span></p>
+    <h2>Repetition</h2>
+    <p class="lede">Codes like Huffman's shorten individual symbols. A different family of methods ignores symbol frequencies and hunts for things that have been said before. This is the part that makes a zip file a zip file.</p>
+  </header>
+
+  <article class="sec" id="rle">
+    <aside class="lg"><b>1967</b><span>Robinson &amp; Cherry<br>television, then fax</span></aside>
+    <div class="body">
+      <h3>Counting runs</h3>
+      <p>The simplest repetition is the same thing over and over. Instead of sending 900 white pixels, send “900 white”. Run-length encoding was studied for television pictures in the 1960s and found its home in the fax machine. A scanned page of text is mostly blank paper, and the Group 3 fax standard of 1980 sent each 1,728-pixel scan line as a list of alternating white and black run lengths, with Huffman codes for the most common lengths. That is what made a page fit down a phone line in under a minute.</p>
+      <p>Run-length encoding is also the clearest example of a rule that holds for every compressor. It is a bet about what the data looks like. When the bet is wrong, the output gets bigger.</p>
+      <figure class="bench">
+        <p class="tag">Try it · draw a fax</p>
+        <div class="rle"><div class="grid" id="rle-grid" aria-label="A 32 by 16 pixel drawing"></div><pre class="runs" id="rle-runs" aria-label="Run lengths for each row"></pre></div>
+        <div class="row" id="rle-pre">
+          <button type="button" data-p="shape">Shapes</button>
+          <button type="button" data-p="clear">Blank page</button>
+          <button type="button" data-p="stripes">Stripes</button>
+          <button type="button" data-p="check">Checkerboard</button>
+          <button type="button" data-p="noise">Noise</button>
+        </div>
+        <p class="out" id="rle-out" aria-live="polite"></p>
+        <figcaption>Click or drag to draw. Each row is stored as run lengths that alternate white, black, white, starting with white, at 6 bits a run. Black runs are in bold. The checkerboard has no runs to speak of and comes out six times larger than the raw pixels.</figcaption>
+      </figure>
+    </div>
+  </article>
+
+  <article class="sec" id="lz77">
+    <aside class="lg"><b>1977</b><span>Abraham Lempel<br>Jacob Ziv<br>Technion, Haifa</span></aside>
+    <div class="body">
+      <h3>Point back at what you already sent</h3>
+      <p>Real files rarely repeat one byte. They repeat phrases: a word used earlier, an HTML tag, a column name. Lempel and Ziv found a way to exploit that without knowing anything about the file in advance.</p>
+      <p>Their encoder reads forward through the data while remembering a <strong>window</strong> of what it has recently passed. At each position it looks for the longest stretch in the window that matches what comes next. If it finds one, it writes a pair of numbers in place of the text: how far back to go, and how many characters to copy. If not, it writes the character itself. The decoder needs no dictionary and no table. It only needs the output it has already produced.</p>
+      <figure class="bench">
+        <p class="tag">Try it · the sliding window</p>
+        <label class="l" for="lz-in">Text
+          <input type="text" id="lz-in" maxlength="240" spellcheck="false" value="she sells sea shells by the sea shore, and the shells she sells are sea shells for sure">
+        </label>
+        <div class="row">
+          <button type="button" id="lz-prev" aria-label="Previous step">◀</button>
+          <button type="button" id="lz-next" aria-label="Next step">▶</button>
+          <button type="button" id="lz-play">Play</button>
+          <label class="l" for="lz-win" style="display:flex;align-items:center;gap:.4rem">Window
+            <select id="lz-win"><option value="16">16 characters</option><option value="32" selected>32 characters</option><option value="64">64 characters</option><option value="32768">32,768 (as in ZIP)</option></select>
+          </label>
+        </div>
+        <p class="lzt" id="lz-text"></p>
+        <p class="out" id="lz-info" aria-live="polite"></p>
+        <div class="chips" id="lz-chips"></div>
+        <div class="key"><span><i style="background:var(--accent)"></i>being encoded now</span><span><i style="background:var(--amber-t);border-bottom:2px solid var(--amber)"></i>where the copy comes from</span><span><i style="background:var(--teal-t)"></i>earlier copies</span><span><i style="background:var(--chip);opacity:.5"></i>faded: outside the window</span></div>
+        <p class="out" id="lz-sum"></p>
+        <figcaption>Below the text is what actually gets stored: single characters, and pairs written ⟨distance back, length⟩. Shrink the window and matches that are too far back are lost. Try a text like <code>abcabcabcabcabc</code>: a copy is allowed to overlap the place it is writing to, so one pair can unroll a long repeat.</figcaption>
+      </figure>
+      <p>This scheme, LZ77, has a second remarkable property. Lempel and Ziv proved that as the window grows, its output approaches the entropy of the source, for any source with stable statistics. It learns the data as it goes. A year later they published a variant, LZ78, which builds an explicit dictionary of phrases in place of the window.</p>
+    </div>
+  </article>
+
+  <article class="sec" id="lzw">
+    <aside class="lg"><b>1984</b><span>Terry Welch<br>Sperry Research</span></aside>
+    <div class="body">
+      <h3>A dictionary that builds itself, and a patent</h3>
+      <p>Terry Welch tuned LZ78 into something fast enough for hardware. LZW starts with a dictionary holding every single byte. It reads the longest string it already knows, sends that string's number, then adds a new entry: the string plus the next character. The decoder can rebuild the same dictionary from the numbers alone, one step behind, so the dictionary itself is never sent.</p>
+      <figure class="bench">
+        <p class="tag">Try it · LZW, step by step</p>
+        <label class="l" for="lzw-in">Message
+          <input type="text" id="lzw-in" maxlength="48" spellcheck="false" value="TOBEORNOTTOBEORTOBEORNOT">
+        </label>
+        <p class="out" id="lzw-out"></p>
+        <div class="scroll" id="lzw-table"></div>
+        <figcaption>Codes below 256 are single characters. Codes from 256 up are phrases the encoder taught itself along the way, shown in colour when they get used.</figcaption>
+      </figure>
+      <p>LZW spread quickly. It became the Unix <code>compress</code> command in 1984, and in 1987 CompuServe built it into a new image format called GIF. What almost nobody using it knew was that Sperry, soon to be part of Unisys, held a patent on the algorithm.</p>
+      <p>In December 1994 Unisys and CompuServe announced that software writing GIFs would need a licence. The reaction was fury, a “Burn All GIFs” campaign, and two lasting pieces of engineering. One was gzip, written in 1992 by Jean-loup Gailly and Mark Adler specifically to replace <code>compress</code> with something unpatented. The other was PNG, designed in early 1995 by a group of volunteers on a mailing list as a patent-free GIF replacement. Both used the same alternative, which is the subject of the next section. The US patent on LZW expired in June 2003.</p>
+    </div>
+  </article>
+
+  <article class="sec" id="deflate">
+    <aside class="lg"><b>1989</b><span>Phil Katz<br>PKWARE, Milwaukee</span></aside>
+    <div class="body">
+      <h3>The zip file</h3>
+      <p>In the 1980s files moved between hobbyists over phone lines to bulletin boards, at a few hundred bytes a second. The standard archiver was ARC, sold by a small company called SEA. Phil Katz, a programmer in Milwaukee, rewrote its core in assembly language and released a much faster compatible program. SEA sued him in 1988, and the settlement barred him from the ARC format.</p>
+      <p>Katz answered by designing a new format, .zip, and doing something unusual for the time. He published the specification and placed the format in the public domain so that anyone could write software for it. The bulletin boards switched almost overnight. For version 2 of PKZIP, in 1993, he wrote the compression method that is still the default today: <strong>DEFLATE</strong>.</p>
+      <p>DEFLATE is the two halves of this page bolted together. First LZ77 with a 32,768-byte window replaces repeats with back-references of 3 to 258 bytes. Then Huffman coding shortens what remains, using one tree for the literal bytes and copy lengths and a second tree for the distances. Each stage removes a kind of redundancy the other cannot see.</p>
+      <figure class="bench">
+        <p class="tag">Try it · what each stage contributes</p>
+        <div class="row" id="df-src">
+          <button type="button" data-s="part" class="on">This part of the page</button>
+          <button type="button" data-s="page">The whole page</button>
+          <button type="button" data-s="own">Your own text</button>
+        </div>
+        <label class="l" for="df-in" id="df-lab" hidden>Your text
+          <textarea id="df-in" rows="4" spellcheck="false">Paste something here. Paste something here. Paste something longer here and see which stage does the work.</textarea>
+        </label>
+        <div class="bars" id="df-bars"></div>
+        <figcaption>The first four rows are computed by a small compressor written into this page, and they leave out the cost of storing the code tables. The last row is the real DEFLATE built into your browser, with every overhead included. On short texts Huffman does most of the work. On long ones LZ77 takes over, and the two together beat either alone.</figcaption>
+      </figure>
+      <p>DEFLATE was written up as an open internet standard in 1996 and went everywhere: gzip, PNG, PDF, web pages sent with <code>Content-Encoding: gzip</code>, Word and Excel documents, Java and Android packages. Katz did not see much of this. He died in 2000, aged 37.</p>
+    </div>
+  </article>
+</section>
+
+<!-- ============================================================ 4 -->
+<section class="part" id="prediction">
+  <header class="ph">
+    <p class="entry">4/7 · <span data-entry>measuring…</span></p>
+    <h2>Prediction</h2>
+    <p class="lede">Shannon's guessing game hinted at a deeper idea. If you can predict the next symbol well, you can encode it in very few bits. Compression and prediction turn out to be the same problem.</p>
+  </header>
+
+  <article class="sec" id="bwt">
+    <aside class="lg"><b>1994</b><span>Michael Burrows<br>David Wheeler<br>DEC</span></aside>
+    <div class="body">
+      <h3>Sort first, compress later</h3>
+      <p>One of the strangest ideas in the field does no compressing at all. The Burrows–Wheeler transform takes a block of text, writes out every rotation of it, sorts the rotations alphabetically, and keeps only the last column.</p>
+      <p>It sounds like vandalism, yet two things are true of that last column. It can be turned back into the original text, exactly, with nothing else but a marker for where the text ended. And it is full of runs. Sorting puts every rotation that starts with “he ” next to each other, and the character just before “he ” is nearly always “t”, so the last column gets a long stretch of t's. The transform gathers characters by the context they appear in. After it, the simple tools from earlier sections work far better than they did on the raw text.</p>
+      <figure class="bench">
+        <p class="tag">Try it · the Burrows–Wheeler transform</p>
+        <label class="l" for="bwt-in">Text, up to 28 characters
+          <input type="text" id="bwt-in" maxlength="28" spellcheck="false" value="banana bandana bonanza">
+        </label>
+        <div class="bwt scroll" id="bwt-fig"></div>
+        <p class="out" id="bwt-out"></p>
+        <figcaption>The $ marks the end of the text. The highlighted last column is the output. Count how many times the character changes as you read along it, compared with the original.</figcaption>
+      </figure>
+      <p>Julian Seward built this into bzip2 in 1996. It follows the transform with a move-to-front step, run-length encoding and Huffman codes, and for years it was the standard way to get files noticeably smaller than gzip at the cost of running several times slower.</p>
+    </div>
+  </article>
+
+  <article class="sec" id="models">
+    <aside class="lg"><b>1984</b><span>John Cleary &amp; Ian Witten<br>then Matt Mahoney, 2002</span></aside>
+    <div class="body">
+      <h3>Compression is prediction</h3>
+      <p>Arithmetic coding split compression cleanly into two jobs. A <strong>model</strong> looks at everything so far and gives a probability for each possible next symbol. A <strong>coder</strong> turns those probabilities into bits, spending log<sub>2</sub>(1/<var>p</var>) on whatever actually arrives. The coder is a solved problem. All the remaining skill is in the model.</p>
+      <p>Cleary and Witten's PPM, from 1984, predicts each character from the few characters before it, keeping counts of what followed each context earlier in the file. Matt Mahoney's PAQ programs, from 2002, run hundreds of such models at once and blend their votes with a small neural network. They are slow enough to be impractical and they hold nearly every record.</p>
+      <figure class="bench">
+        <p class="tag">Try it · watch a model get less surprised</p>
+        <label class="l" for="ht-in">Text
+          <textarea id="ht-in" rows="3" maxlength="700" spellcheck="false">The cat sat on the mat. The dog sat on the log. The cat saw the dog and the dog saw the cat, so the cat sat on the log and the dog sat on the mat. Nobody had predicted that, least of all the cat.</textarea>
+        </label>
+        <label class="l" for="ht-k">Characters of context the model may look back: <span id="ht-kv">3</span>
+          <input type="range" id="ht-k" min="0" max="5" value="3" step="1">
+        </label>
+        <p class="heat" id="ht-fig"></p>
+        <p class="out" id="ht-out"></p>
+        <figcaption>Each character is shaded by how many bits a PPM-style model would need for it, having seen only the text before it. Strong colour means a surprise. The model starts out knowing nothing, so the opening is expensive, and phrases it has met before fade to almost nothing. Set the context to 0 and it can only count letters.</figcaption>
+      </figure>
+      <p>In 2006 Marcus Hutter put money behind the idea that compressing text well requires understanding it. The Hutter Prize pays for each improvement in compressing a fixed gigabyte of Wikipedia, with the decompressor's own size counted against the total. Gzip gets that file down to about a third. The current record holders reach about a ninth.</p>
+      <p>Large language models are next-token predictors, so they are compressors too. In 2023 researchers at DeepMind fed a language model's predictions into an arithmetic coder and reported that it squeezed image patches to 43% of their size, against 59% for PNG, and speech to 16%, against 30% for FLAC, though it had been trained only on text. The catch is the one the Hutter Prize rules anticipate. Both ends need the same model, which is gigabytes in size, and it runs thousands of times slower than gzip.</p>
+    </div>
+  </article>
+</section>
+
+<!-- ============================================================ 5 -->
+<section class="part" id="speed">
+  <header class="ph">
+    <p class="entry">5/7 · <span data-entry>measuring…</span></p>
+    <h2>Speed</h2>
+    <p class="lede">For twenty years the question was how small. Once disks and networks got fast, the question became how small for how much time. Modern compressors are mostly old ideas, re-engineered around what a current processor does quickly.</p>
+  </header>
+
+  <article class="sec" id="lzma">
+    <aside class="lg"><b>1999</b><span>Igor Pavlov<br>7-Zip</span></aside>
+    <div class="body">
+      <h3>Spend more time, get smaller files</h3>
+      <p>LZMA, the method inside .7z and .xz files, takes the DEFLATE recipe and enlarges every part. The window grows from 32 kilobytes to as much as several gigabytes, so it can match against something seen a long way back. The Huffman stage is replaced by a range coder, a form of arithmetic coding, driven by a model that predicts each bit from its context. The encoder searches much harder for the best sequence of matches.</p>
+      <p>Compressing is slow, but decompressing is still fairly quick, which suits anything packed once and unpacked many times. Operating system installers and software downloads moved to it during the 2000s.</p>
+    </div>
+  </article>
+
+  <article class="sec" id="lz4">
+    <aside class="lg"><b>2011</b><span>Yann Collet<br>also Google's Snappy</span></aside>
+    <div class="body">
+      <h3>Fast enough to leave switched on</h3>
+      <p>LZ4 goes the other way. It is LZ77 with nothing after it: no Huffman stage, no bit-level packing, just literals and back-references laid out on whole-byte boundaries so the decoder is little more than a loop of memory copies. It gives up a third of the compression and in exchange decompresses at several gigabytes per second on one core.</p>
+      <p>At that speed compression stops being a step you choose to run. Reading compressed data from a disk and expanding it can be quicker than reading the uncompressed data would have been, because there is less to read. File systems, databases, game engines and the memory managers of phones now compress constantly and never mention it.</p>
+    </div>
+  </article>
+
+  <article class="sec" id="zstd">
+    <aside class="lg"><b>2016</b><span>Yann Collet, Facebook<br>Jarek Duda<br>Google's Brotli, 2015</span></aside>
+    <div class="body">
+      <h3>Both at once</h3>
+      <p>The compromise between Huffman's speed and arithmetic coding's precision was broken by a Polish physicist. Jarek Duda's <strong>asymmetric numeral systems</strong>, developed between 2007 and 2014, encode a message into a single growing integer and achieve arithmetic coding's fractional-bit accuracy with little more than a table lookup per symbol. Duda deliberately left it unpatented.</p>
+      <p>Collet built Zstandard on it. Zstandard pairs a large-window LZ77 with an ANS entropy coder, and is laid out so a processor can decode several streams at once. It compresses about as well as gzip's best while running several times faster, and can be turned up towards LZMA's ratios when time allows. Within a few years it was in the Linux kernel, in most package managers and in web browsers.</p>
+      <p>Google's Brotli, aimed at web pages, adds one more trick. It ships with a built-in dictionary of about 13,000 common words and fragments of HTML, so a small file can refer to text that was never sent at all.</p>
+      <figure class="bench">
+        <p class="tag">The trade, in numbers</p>
+        <div class="scat" id="scat"></div>
+        <div class="scroll">
+        <table class="t speed">
+          <thead><tr><th>Compressor, fastest setting</th><th class="n">Shrinks to</th><th class="n">Compress</th><th class="n">Decompress</th></tr></thead>
+          <tbody>
+            <tr><td>LZ4</td><td class="n">48%</td><td class="n">700 MB/s</td><td class="n">4,000 MB/s</td></tr>
+            <tr><td>Snappy</td><td class="n">48%</td><td class="n">530 MB/s</td><td class="n">1,700 MB/s</td></tr>
+            <tr><td>Zstandard</td><td class="n">35%</td><td class="n">500 MB/s</td><td class="n">1,600 MB/s</td></tr>
+            <tr><td>Brotli</td><td class="n">37%</td><td class="n">400 MB/s</td><td class="n">430 MB/s</td></tr>
+            <tr><td>zlib (DEFLATE)</td><td class="n">36%</td><td class="n">100 MB/s</td><td class="n">400 MB/s</td></tr>
+          </tbody>
+        </table>
+        </div>
+        <figcaption>Rounded from the benchmark the Zstandard project publishes: the Silesia test corpus, one processor core, each program at its fastest level. Exact figures shift with the machine and the version. The 1993 design is the slowest row at both jobs. In the chart, higher means smaller files and further right means faster decompression, on a log scale. Only Zstandard sits near the top right.</figcaption>
+      </figure>
+    </div>
+  </article>
+</section>
+
+<!-- ============================================================ 6 -->
+<section class="part" id="limits">
+  <header class="ph">
+    <p class="entry">6/7 · <span data-entry>measuring…</span></p>
+    <h2>Limits</h2>
+    <p class="lede">There is no compressor that makes every file smaller, and there never will be. This is a fact about counting, and it explains several things people find surprising.</p>
+  </header>
+
+  <article class="sec" id="pigeon">
+    <aside class="lg"><b>1965</b><span>Andrey Kolmogorov<br>Ray Solomonoff<br>Gregory Chaitin</span></aside>
+    <div class="body">
+      <h3>No compressor wins every time</h3>
+      <p>Take every possible file that is exactly three bits long. There are eight. Now count the files that are shorter than three bits, including the empty one. There are seven. A compressor that shrank all eight would have to send two of them to the same output, and then the decompressor could not tell which one to give back.</p>
+      <figure class="bench">
+        <p class="tag">Eight files, seven smaller places to put them</p>
+        <div class="pigmap">
+          <svg viewBox="0 0 400 318" role="img" aria-label="Eight 3-bit files on the left, seven shorter files on the right. Seven arrows pair them up; the eighth file, 111, has nowhere left to go.">
+            <defs><marker id="pa" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L8,4L0,8z" style="fill:var(--muted)"/></marker>
+            <marker id="px" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L8,4L0,8z" style="fill:var(--accent)"/></marker></defs>
+            <text class="h" x="70" y="12">EVERY 3-BIT FILE</text><text class="h" x="316" y="12">EVERY SHORTER FILE</text>
+            <g id="pigrows"></g>
+          </svg>
+        </div>
+        <script>(()=>{const L=['000','001','010','011','100','101','110','111'],R=['empty','0','1','00','01','10','11'];let g='';
+          L.forEach((t,i)=>{const y=40+i*34,x=i===7;g+=`<rect${x?' class="x"':''} x="42" y="${y-12}" width="56" height="24" rx="2"/><text${x?' class="x"':''} x="70" y="${y}">${t}</text>`;
+            if(i<7)g+=`<path d="M102,${y}L284,${y}" marker-end="url(#pa)"/><rect x="288" y="${y-12}" width="56" height="24" rx="2"/><text x="316" y="${y}">${R[i]}</text>`;
+            else g+=`<path class="x" d="M102,${y}L178,${y}" marker-end="url(#px)"/><text class="bad" x="188" y="${y}">✕ every slot is taken</text>`;});
+          document.getElementById('pigrows').innerHTML=g;})();</script>
+        <figcaption>The same count works at any length. There are always more files of a given size than there are shorter files, so some input must come out no smaller. A lossless compressor only moves the saving around: it shrinks the files it expects and pays for that by growing the rest.</figcaption>
+      </figure>
+      <p>The files a compressor expects are a vanishing fraction of all possible files. They happen to be the ones people make. Random bytes have no pattern to bet on, so they do not compress. Neither does the output of a good compressor, because if it still had patterns the compressor would have removed them. Zipping a zip gains nothing. Encrypted data is designed to look random, so it must be compressed before it is encrypted and never after.</p>
+      <figure class="bench">
+        <p class="tag">Try it · compress it again</p>
+        <div class="row" id="rd-src">
+          <button type="button" data-s="text" class="on">20,000 bytes of this page</button>
+          <button type="button" data-s="rand">20,000 random bytes</button>
+        </div>
+        <div class="bars" id="rd-bars"></div>
+        <div class="row"><button type="button" id="rd-go">Compress the result again</button></div>
+        <p class="out" id="rd-out" aria-live="polite"></p>
+        <figcaption>Every pass is real gzip, run by your browser on the output of the pass before. The text shrinks once. After that, and for random bytes from the start, each pass adds a few bytes of header and saves nothing.</figcaption>
+      </figure>
+      <p>In the 1960s Kolmogorov, Solomonoff and Chaitin independently took this to its conclusion. The true information content of a file, they said, is the length of the shortest program that prints it. A million digits of π look random to gzip, but a few lines of code generate them, so their complexity is tiny. The definition comes with a sting: no algorithm can compute it. You can never be sure you have found the shortest description of anything, so there will never be a final, perfect compressor.</p>
+    </div>
+  </article>
+
+  <article class="sec" id="bomb">
+    <aside class="lg"><b>c. 2000</b><span>author unknown</span></aside>
+    <div class="body">
+      <h3>The zip bomb</h3>
+      <p>The same limit runs in the other direction. A file made of nothing but zeros is as predictable as data can be, and DEFLATE will pack it at about 1,000 to 1. A file called 42.zip, which has circulated since around 2000, uses that to hostile effect. It is 42 kilobytes. Inside are 16 zip files, each holding 16 more, five layers deep, ending in files of 4.3 gigabytes of zeros. Fully unpacked it comes to 4.5 petabytes, more than the disks of four thousand one-terabyte laptops could hold.</p>
+      <figure class="bench" id="bomb">
+        <p class="tag">42.zip, opened one layer at a time</p>
+        <div class="bomb">
+          <canvas id="bomb-cv" aria-label="42.zip drawn as a square. Each unzip splits every zip file in it into 16 smaller squares."></canvas>
+          <div class="bside">
+            <ol class="bsteps" id="bomb-steps"></ol>
+            <div class="bbtns"><button type="button" id="bomb-open" class="on">Unzip a layer</button><button type="button" id="bomb-reset">Close it up</button></div>
+            <p class="out" id="bomb-out" aria-live="polite"></p>
+          </div>
+        </div>
+        <div class="bdisk"><p class="tag" id="bomb-dtag">Disk space it needs, in 1 TB laptop drives</p><canvas id="bomb-disk" aria-label="One small square per 1 TB laptop drive needed to hold the unpacked files"></canvas></div>
+        <figcaption>Magenta squares are zip files and teal ones are the 4.3 GB files of zeros at the bottom. One unzip can multiply the size by at most about 1,032, the most DEFLATE can squeeze out of anything, so the sizes before the last layer are lower bounds worked back from that limit. That limit is why the bomb needs layers: every extra layer multiplies again. The dashed outline marks the 281 TB that David Fifield's 2019 bomb gets in a single layer.</figcaption>
+      </figure>
+<script>(()=>{
+const cv=document.getElementById('bomb-cv'),dk=document.getElementById('bomb-disk');if(!cv||!dk)return;
+const g=cv.getContext('2d'),q=dk.getContext('2d');
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue('--'+n).trim();
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+// 16 zips per layer, five layers; the last layer is 1,048,576 files of 4,294,967,295 bytes
+const FILE=4294967295,TOTAL=FILE*Math.pow(16,5),RATIO=1032;
+const STEPS=[['42.zip','42 KB'],['16 zip files','≥ 4 KB'],['256 zip files','≥ 4.1 MB'],['4,096 zip files','≥ 4.2 GB'],['65,536 zip files','≥ 4.4 TB'],['1,048,576 files of 4.3 GB','4.5 PB']];
+const BYTES=k=>k===5?TOTAL:k===0?42374:TOTAL/Math.pow(RATIO,5-k);
+let k=0,anim=null;
+function hexA(c,a){c=c.replace('#','');if(c.length===3)c=c.split('').map(x=>x+x).join('');const n=parseInt(c,16);return`rgba(${n>>16&255},${n>>8&255},${n&255},${a})`;}
+function size(c,w,h){const d=Math.min(2,devicePixelRatio||1);c.style.height=h+'px';if(c.width!==Math.round(w*d)||c.height!==Math.round(h*d)){c.width=Math.round(w*d);c.height=Math.round(h*d);}return d;}
+// the nested square: level L cells sit inside level L-1 cells, with gaps that shrink each level
+const GAP=[0,5,2.5,1.2,0.5,0];
+function cells(x,y,s,L,depth,out,p){
+  if(L===depth){out.push([x,y,s,p]);return;}
+  const gp=GAP[L+1],c=(s-gp*3)/4;
+  for(let j=0;j<4;j++)for(let i=0;i<4;i++)cells(x+i*(c+gp),y+j*(c+gp),c,L+1,depth,out,L===0?j*4+i:p);
+}
+function drawSquare(t){
+  const w=Math.min(cv.parentElement.clientWidth,330),d=size(cv,w,w);g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,w);
+  const acc=css('accent'),teal=css('teal'),panel=css('panel'),chip=css('chip'),fg=css('fg');
+  const s=w-2;let depth=k,from=k,prog=1;
+  if(anim){prog=Math.min(1,(t-anim.t0)/anim.dur);from=anim.from;depth=anim.to;}
+  const show=Math.min(depth,4);
+  const C=[];cells(1,1,s,0,show,C,0);
+  const Cprev=[];if(anim&&from<depth)cells(1,1,s,0,Math.min(from,4),Cprev,0);
+  const fileLayer=depth===5;
+  // sweep: cells left of the moving edge are already opened
+  C.forEach(([x,y,c,p],i)=>{
+    const opened=!anim||((x+y)/(2*s))<prog*1.08;
+    if(!opened)return;
+    if(fileLayer&&(!anim||((x+y)/(2*s))<prog)){g.fillStyle=hexA(teal,0.78+0.22*((p%4)/3));g.fillRect(x,y,Math.max(c,0.6),Math.max(c,0.6));return;}
+    const tint=0.5+0.5*((p%5)/4);
+    if(c>=7){g.fillStyle=hexA(acc,0.14+0.12*tint);g.fillRect(x,y,c,c);g.strokeStyle=hexA(acc,0.8);g.lineWidth=c>30?1.4:1;g.strokeRect(x+0.5,y+0.5,c-1,c-1);
+      // zipper down the middle of each zip file
+      if(c>=16){const zx=x+c/2,z0=y+c*0.12,z1=y+c*0.6,st=Math.max(2,c/14);g.strokeStyle=hexA(acc,0.9);g.lineWidth=Math.max(1,c/26);for(let yy=z0;yy<z1;yy+=st*2){g.beginPath();g.moveTo(zx-st,yy);g.lineTo(zx+st,yy);g.stroke();}
+        g.fillStyle=acc;g.fillRect(zx-st*0.9,z1,st*1.8,st*2.2);}
+    }else{g.fillStyle=hexA(acc,0.38+0.4*tint);g.fillRect(x,y,Math.max(c,0.6),Math.max(c,0.6));}
+  });
+  // unopened part of the previous layer, during the sweep
+  if(anim&&from<depth){Cprev.forEach(([x,y,c,p])=>{if((x+y)/(2*s)>=prog*1.08){const tint=0.5+0.5*((p%5)/4);g.fillStyle=c>=7?hexA(acc,0.14+0.12*tint):hexA(acc,0.38+0.4*tint);g.fillRect(x,y,Math.max(c,0.6),Math.max(c,0.6));if(c>=7){g.strokeStyle=hexA(acc,0.8);g.lineWidth=1;g.strokeRect(x+0.5,y+0.5,c-1,c-1);}}});}
+  if(depth===0&&!anim){g.fillStyle=fg;g.font='600 13px "IBM Plex Mono",ui-monospace,monospace';g.textAlign='center';g.textBaseline='middle';
+    const bx=w/2-44,by=w*0.72;g.fillStyle=panel;g.fillRect(bx,by-12,88,24);g.fillStyle=fg;g.fillText('42 KB',w/2,by);}
+  return prog;
+}
+function drawDisk(t){
+  const W=dk.parentElement.clientWidth;const drives=Math.ceil(TOTAL/1e12);
+  const cell=Math.max(3,Math.min(7,Math.floor(Math.sqrt(W*Math.min(300,W*0.5)/drives))));const cols=Math.floor(W/cell),rows=Math.ceil(drives/cols);
+  const two=W<520,H=rows*cell+(two?36:22),d=size(dk,W,H);q.setTransform(d,0,0,d,0,0);q.clearRect(0,0,W,H);
+  const teal=css('teal'),line=css('line'),muted=css('muted'),fg=css('fg'),acc=css('accent');
+  let fill=BYTES(k)/1e12,prog=1;
+  if(anim&&anim.to===5){prog=Math.min(1,(t-anim.t0)/anim.dur);fill=BYTES(anim.from)/1e12+(drives-BYTES(anim.from)/1e12)*Math.pow(prog,2.2);}
+  const gpx=cell>4?1:0.6;
+  for(let i=0;i<drives;i++){const x=(i%cols)*cell,y=Math.floor(i/cols)*cell;
+    if(i<Math.floor(fill)){q.fillStyle=teal;q.fillRect(x,y,cell-gpx,cell-gpx);}
+    else if(i<fill){q.fillStyle=hexA(teal,0.25);q.fillRect(x,y,cell-gpx,cell-gpx);q.fillStyle=teal;q.fillRect(x,y,(cell-gpx)*(fill-i),cell-gpx);}
+    else{q.fillStyle=line;q.fillRect(x,y,cell-gpx,cell-gpx);}}
+  // 281 TB: Fifield's single-layer bomb, outlined
+  const n=281,fr=Math.floor(n/cols),rem=n%cols;q.strokeStyle=fg;q.lineWidth=1.5;q.setLineDash([4,3]);q.beginPath();
+  q.moveTo(0,0);q.lineTo(cols*cell,0);q.lineTo(cols*cell,fr*cell);q.lineTo(rem*cell,fr*cell);q.lineTo(rem*cell,(fr+1)*cell);q.lineTo(0,(fr+1)*cell);q.closePath();q.stroke();q.setLineDash([]);
+  q.font='500 11px "IBM Plex Mono",ui-monospace,monospace';q.textBaseline='middle';q.fillStyle=muted;q.textAlign='left';
+  const used=Math.min(drives,fill);
+  const nU=Math.round(used);q.fillText(used<1?'less than one drive':nU>=drives?'all '+drives.toLocaleString('en-US')+' drives':(nU.toLocaleString('en-US')+' drive'+(nU===1?'':'s')+' of '+drives.toLocaleString('en-US')),0,rows*cell+12);
+  if(two){q.fillText('dashed: 281 TB, Fifield 2019',0,rows*cell+27);}else{q.textAlign='right';q.fillText('dashed: 281 TB, Fifield 2019',W,rows*cell+12);}
+  return prog;
+}
+function fmt(b){const u=[['PB',1e15],['TB',1e12],['GB',1e9],['MB',1e6],['KB',1e3]];for(const [n,v] of u)if(b>=v)return(b/v).toFixed(b/v<10?1:0)+' '+n;return b+' B';}
+function ui(){
+  document.getElementById('bomb-steps').innerHTML=STEPS.map(([a,b],i)=>`<li class="${i<k?'done':i===k?'now':''}"><span>${i===0?'start':'layer '+i}</span><b>${a}</b><i>${b}</i></li>`).join('');
+  const o=document.getElementById('bomb-out');
+  o.innerHTML=k===0?'One small file. Unzip it.':k===1?'<b>16 zip files</b>, each holding nothing but more zip files.':k===2?'<b>256 zip files</b>, at least 4.1 MB between them.':k===3?'<b>4,096 zip files</b>, at least 4.2 GB: about a DVD&rsquo;s worth.':k===4?`<b>65,536 zips</b>, already at least <b>4.4 TB</b>. Each holds 16 packed 4.3 GB files, and DEFLATE can't pack 4.3 GB of zeros into less than about 4 MB.`:`<b>4.5 PB</b> of zeros, about <b>a hundred billion</b> times the 42 KB you started with.`;
+  const op=document.getElementById('bomb-open');op.disabled=k>=5;op.textContent=k>=5?'Nothing left to unzip':'Unzip a layer';
+}
+function frame(t){const a=drawSquare(t),b=drawDisk(t);if(anim&&Math.min(a,b)>=1){anim=null;drawSquare(t);drawDisk(t);ui();}else if(anim)requestAnimationFrame(frame);}
+document.getElementById('bomb-open').addEventListener('click',()=>{if(k>=5||anim)return;const from=k;k++;
+  if(reduce){ui();frame(performance.now()/1000);return;}anim={from,to:k,t0:performance.now()/1000,dur:k===5?1.8:0.8};ui();requestAnimationFrame(ts=>frame(ts/1000));});
+document.getElementById('bomb-reset').addEventListener('click',()=>{k=0;anim=null;ui();frame(0);});
+const redraw=()=>{if(!anim)frame(0);};
+new ResizeObserver(redraw).observe(cv.parentElement);new ResizeObserver(redraw).observe(dk.parentElement);
+new MutationObserver(redraw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',redraw);}catch(e){}
+ui();redraw();
+})();</script>
+
+      <p>Virus scanners learned not to unpack archives recursively. In 2019 David Fifield showed it could be done in one layer by making many file entries overlap the same compressed data: 10 megabytes that expand to 281 terabytes. Software that accepts compressed uploads now has to limit how much it is willing to decompress.</p>
+      <p>Compression can also leak secrets. A file's compressed size reveals how repetitive it is, and in 2012 the CRIME attack used that to steal login cookies from encrypted web traffic. The attacker injected guesses into a page and watched whether the encrypted response got a few bytes shorter, which meant the guess matched something already there.</p>
+    </div>
+  </article>
+</section>
+
+<!-- ============================================================ 7 -->
+<section class="part" id="loss">
+  <header class="ph">
+    <p class="entry">7/7 · <span data-entry>measuring…</span></p>
+    <h2>Loss</h2>
+    <p class="lede">Everything so far gives back exactly what went in. Photographs, music and video are different. Nobody needs the original bytes, only something that looks or sounds the same, and that opens the door to ratios lossless methods cannot approach.</p>
+  </header>
+
+  <article class="sec" id="dct">
+    <aside class="lg"><b>1974</b><span>Nasir Ahmed<br>T. Natarajan<br>K. R. Rao</span></aside>
+    <div class="body">
+      <h3>Keep what the eye will notice</h3>
+      <p>A photograph has almost no exact repeats, so LZ77 finds little to do. What it has is smoothness: neighbouring pixels are nearly the same. Nasir Ahmed's discrete cosine transform turns that into something compressible. It rewrites a block of pixels as a mix of wave patterns, from a flat average up to fine checkerboard detail. For a typical block nearly all the weight lands on the first few coarse patterns. Ahmed's first grant proposal for the idea, in 1972, was turned down.</p>
+      <p>JPEG, standardised in 1992, cuts an image into 8 by 8 blocks, transforms each one, and then does the lossy step. It divides every coefficient by a number and rounds. The divisors are small for coarse patterns, which the eye is sensitive to, and large for fine ones, which it is not. Most of the fine coefficients round to zero. What follows is lossless and familiar: run-length encoding of the zeros, then Huffman codes.</p>
+      <figure class="bench">
+        <p class="tag">Try it · the JPEG quality slider</p>
+        <label class="l" for="dct-q">Quality: <span id="dct-qv">50</span>
+          <input type="range" id="dct-q" min="1" max="100" value="50">
+        </label>
+        <div class="dct">
+          <div><canvas id="dct-a" width="128" height="128" aria-label="Original test image"></canvas><span>Original, 128 × 128 pixels</span></div>
+          <div><canvas id="dct-b" width="128" height="128" aria-label="Image after quantisation"></canvas><span>After quantising</span></div>
+          <div><canvas id="dct-c" width="128" height="128" aria-label="Difference between the two"></canvas><span>What was thrown away, amplified</span></div>
+        </div>
+        <p class="out" id="dct-out" aria-live="polite"></p>
+        <figcaption>This runs the real JPEG transform and its standard quantisation table on a test image drawn by the page. Drag the quality down and watch the 8 by 8 blocks appear, and ripples form around the hard edges of the letters. The noisy square in the corner hides its damage best and costs the most to store.</figcaption>
+      </figure>
+    </div>
+  </article>
+
+  <article class="sec" id="mp3">
+    <aside class="lg"><b>1993</b><span>Karlheinz Brandenburg<br>Fraunhofer</span></aside>
+    <div class="body">
+      <h3>What the ear will not miss</h3>
+      <p>MP3 applies the same thinking to hearing, and it rests on two facts about ears. The first is that they are not equally sensitive everywhere. Hearing is sharpest between about 2 and 5 kilohertz, where speech consonants live, and poor at the very bottom and top of the range. The second is <strong>masking</strong>. A loud sound raises the threshold of hearing for other sounds near it in pitch, more strongly for higher pitches than lower ones. It also hides quiet sounds for a few hundredths of a second afterwards.</p>
+      <p>An MP3 encoder cuts the sound into frames of 1,152 samples, about 26 milliseconds each, and splits every frame into 576 narrow frequency bands. It then runs a model of the ear to work out how much error each band can hide, and rounds the numbers in that band as coarsely as the model allows. The rounding error is noise, but it is noise placed where a louder sound covers it. After that the recipe is the one JPEG uses: the rounded values go through Huffman codes.</p>
+      <figure class="bench">
+        <p class="tag">Try it · what a loud tone hides</p>
+        <div class="sliders">
+          <label class="l" for="mk-f">Loud tone, pitch: <span id="mk-fv"></span>
+            <input type="range" id="mk-f" min="0" max="100" value="48">
+          </label>
+          <label class="l" for="mk-l">Loud tone, level: <span id="mk-lv"></span>
+            <input type="range" id="mk-l" min="40" max="95" value="85">
+          </label>
+        </div>
+        <div class="chart scroll" id="mk-fig"></div>
+        <div class="key"><span><i style="background:var(--fg)"></i>the loud tone</span><span><i style="background:var(--teal)"></i>quieter tones in the same sound</span><span><i style="background:var(--accent-t);border-top:2px solid var(--accent)"></i>inaudible below this line</span><span><i style="border-top:2px dashed var(--muted);height:0"></i>threshold of hearing in silence</span></div>
+        <p class="out" id="mk-out" aria-live="polite"></p>
+        <div class="row">
+          <button type="button" id="mk-all">Play all 17 tones</button>
+          <button type="button" id="mk-kept">Play only the audible ones</button>
+        </div>
+        <figcaption>Move the loud tone and watch which of the sixteen quieter tones disappear under its shadow. The two buttons should sound alike at a moderate volume, even though the second plays far fewer tones. The curves are a simplified version of the model an encoder uses, and your speakers will not reproduce the levels exactly.</figcaption>
+      </figure>
+      <p>At 128 kilobits a second an MP3 uses about one eleventh of the data on a CD. Brandenburg tuned the encoder for years against a recording of Suzanne Vega singing “Tom's Diner” unaccompanied, because a solo voice exposed every flaw. Two successors do the same job with fewer bits. AAC, from 1997, was designed as MP3's replacement and is what Apple devices and most video files use. Opus, from 2012, is open and free of royalties, and carries the sound on most video calls. YouTube uses both. MP3's own patents ran out in 2017.</p>
+    </div>
+  </article>
+
+  <article class="sec" id="video">
+    <aside class="lg"><b>1988</b><span>H.261<br>the videophone standard</span></aside>
+    <div class="body">
+      <h3>The next frame looks like this one</h3>
+      <p>Raw high-definition video runs at around 750 megabits a second. A stream that looks fine on a television needs about 5. No single trick gets a ratio of 150 to 1. Video codecs stack three.</p>
+      <p>The first is colour. Eyes resolve brightness much more finely than colour, so the picture is split into one brightness image and two colour images, and the colour images are stored at a quarter of the resolution. That halves the data before any real compression starts. The second is the JPEG method, applied to blocks within a frame. The third does most of the work: <strong>motion compensation</strong>.</p>
+      <p>The encoder divides each frame into blocks. For every block it searches the previous frame for the patch that looks most like it, and stores two things: an arrow saying where the patch came from, and the difference between the patch and the block. When the search succeeds the difference is almost nothing. H.261, written in 1988 for video telephones, combined motion search with a cosine transform of what was left over. Every mainstream video codec since has been an elaboration of that design.</p>
+      <figure class="bench">
+        <p class="tag">Try it · motion compensation</p>
+        <div class="sliders">
+          <label class="l" for="mc-t">Frame: <span id="mc-tv">8</span>
+            <input type="range" id="mc-t" min="1" max="24" value="8">
+          </label>
+          <label class="chk" for="mc-v"><input type="checkbox" id="mc-v" checked> Show where each block came from</label>
+        </div>
+        <div class="dct">
+          <div><canvas id="mc-a" width="384" height="384" aria-label="The current frame"></canvas><span>This frame</span></div>
+          <div><canvas id="mc-b" width="128" height="128" aria-label="Difference from the previous frame"></canvas><span>Minus the previous frame</span></div>
+          <div><canvas id="mc-c" width="128" height="128" aria-label="Difference after motion compensation"></canvas><span>Minus the motion-compensated guess</span></div>
+        </div>
+        <p class="out" id="mc-out" aria-live="polite"></p>
+        <figcaption>A camera pans across a textured wall while a ball crosses the shot. The page runs a real block search between each pair of frames. Flat grey means nothing left to store. Subtracting the previous frame leaves the whole picture behind, because everything moved. Subtracting the guess leaves only what motion cannot explain: the edge of the ball, the wall it uncovers, the strip of wall entering at the left edge, and a little sensor noise. Each line runs from where a block was to the dot where it is now, drawn three times its true length.</figcaption>
+      </figure>
+      <p>A stream mixes three kinds of frame. An I-frame is a complete picture, stored like a JPEG, and is the only place a player can start or seek to. A P-frame is predicted from frames before it. A B-frame is predicted from frames on both sides, which means frames are stored in a different order from the one you watch them in. Most streams carry an I-frame every few seconds. This is also why confetti, rain and scene cuts make a picture briefly fall apart. Prediction fails, every block needs a large correction, and the bit budget cannot pay for it.</p>
+    </div>
+  </article>
+
+  <article class="sec" id="codecs">
+    <aside class="lg"><b>2003</b><span>H.264<br>and what replaced it</span></aside>
+    <div class="body">
+      <h3>A new codec every decade</h3>
+      <p>Each generation of video codec aims to deliver the same picture in about half the bits. None of them introduced a new principle. They give the encoder more choices. Blocks grew from a fixed 16 by 16 pixels in H.264 to as much as 128 by 128 in AV1, and can be split into smaller shapes where the picture is busy. There are more ways to predict a block from its neighbours, finer motion arrows, and better entropy coding. H.264 was the codec that replaced Huffman codes with an adaptive arithmetic coder.</p>
+      <p>The price is paid by the encoder, which has to try the options to find out which is best. Each generation takes several times more computing to encode than the one before, and phones and televisions need a chip designed for it before they can play it without draining the battery.</p>
+      <p>Patents shaped this history just as they shaped GIF. H.264 came with one licence at a tolerable price and was adopted everywhere. Its successor, HEVC, arrived with several competing groups of patent holders and unclear fees, and browsers mostly declined to support it. Google had been giving away its own codecs, VP8 and VP9, since buying a video company in 2010. In 2015 Google, Netflix, Amazon, Microsoft, Mozilla, Cisco and Intel pooled their work in the Alliance for Open Media, and in 2018 it released AV1, free to use.</p>
+      <figure class="bench">
+        <p class="tag">Five generations</p>
+        <div class="scroll">
+        <table class="t">
+          <thead><tr><th>Codec</th><th>Year</th><th>Terms</th><th>Bits for the same picture</th><th>Where you meet it</th></tr></thead>
+          <tbody>
+            <tr><td>H.264 / AVC</td><td>2003</td><td>licensed</td><td class="cbits">the baseline<div class="trk"><i style="width:100%"></i></div></td><td>Everything plays it. Still the most common video on the web.</td></tr>
+            <tr><td>HEVC / H.265</td><td>2013</td><td>licensed</td><td class="cbits">about half of H.264<div class="trk"><i style="width:50%"></i></div></td><td>4K discs, broadcast, video shot on phones.</td></tr>
+            <tr><td>VP9</td><td>2013</td><td>free</td><td class="cbits">close to HEVC<div class="trk"><i style="width:55%"></i></div></td><td>YouTube, for more than a decade.</td></tr>
+            <tr><td>AV1</td><td>2018</td><td>free</td><td class="cbits">about 30% below VP9 and HEVC<div class="trk"><i style="width:37%"></i></div></td><td>YouTube and Netflix on newer devices.</td></tr>
+            <tr><td>VVC / H.266</td><td>2020</td><td>licensed</td><td class="cbits">aims at half of HEVC<div class="trk"><i style="width:25%"></i></div></td><td>Very little so far.</td></tr>
+          </tbody>
+        </table>
+        </div>
+        <figcaption>The savings are the round figures each codec's backers quote, and they vary a good deal with the content and the encoder settings. The bars put those claims on one scale, with H.264 as the full width.</figcaption>
+      </figure>
+    </div>
+  </article>
+
+  <article class="sec" id="streaming">
+    <aside class="lg"><b>2015</b><span>Netflix<br>YouTube</span></aside>
+    <div class="body">
+      <h3>What YouTube and Netflix actually send</h3>
+      <p>Neither service sends you a file. Every video is encoded many times over, at a ladder of resolutions and bitrates, and each version is cut into segments a few seconds long. Your player measures how fast the last segment arrived and how much video it has in reserve, and chooses a rung of the ladder for the next one. This is adaptive bitrate streaming. It is why the picture goes soft for a few seconds on a bad connection when it used to stop.</p>
+      <figure class="bench">
+        <p class="tag">Try it · be the network</p>
+        <div class="sliders">
+          <label class="l" for="abr-bw">Connection speed: <span id="abr-bwv"></span>
+            <input type="range" id="abr-bw" min="0.2" max="8" step="0.1" value="4">
+          </label>
+          <label class="chk" for="abr-wob"><input type="checkbox" id="abr-wob" checked> Let it wobble, as real connections do</label>
+        </div>
+        <canvas id="abr-c" aria-label="Connection speed and chosen video bitrate over the last 90 seconds"></canvas>
+        <div class="key"><span><i style="background:var(--teal)"></i>connection speed</span><span><i style="background:var(--accent)"></i>bitrate the player chose</span><span><i style="background:var(--amber-t)"></i>playback stalled</span></div>
+        <div class="bars" id="abr-buf"></div>
+        <p class="out" id="abr-out" aria-live="polite"></p>
+        <div class="row"><button type="button" id="abr-run">Pause</button></div>
+        <figcaption>A simulated player fetching 4-second segments, sped up about three times. The rungs are the ladder Netflix used for every title until 2015, from 235 kilobits a second at 320 × 240 up to 5,800 at 1080p. Drag the speed down sharply. The player drops through the rungs to protect its buffer, then climbs back cautiously when the connection recovers.</figcaption>
+      </figure>
+      <p><strong>Netflix</strong> encodes each title once and streams it millions of times, so it can afford to spend enormous effort on the encode. In 2015 it stopped using one ladder for everything. A cartoon with flat colours looks perfect at a fraction of the bitrate that a grainy action film needs, so each title now gets a ladder of its own, and since 2018 each shot within a title gets its own settings. To judge the results without people watching every encode, Netflix built a quality score called VMAF, trained on viewers' ratings, and released it for anyone to use.</p>
+      <p><strong>YouTube</strong> has the opposite problem. Hundreds of hours of video arrive every minute and most of it is hardly watched. Everything gets a quick H.264 encode that any device can play. The more expensive VP9 and AV1 versions go to high resolutions and to videos that draw an audience, though YouTube does not publish the rules. The volume is large enough that Google designed its own transcoding chips for the job. Sound goes out as AAC or Opus.</p>
+      <p>Film grain shows how far the idea of compression has stretched. Grain is random, and random data does not compress, so grainy films used to cost the most bits and still looked smeared. AV1 lets the encoder remove the grain, compress the clean picture, and send a few numbers describing what the grain looked like. The player then makes up fresh grain to match. Nothing on screen is the original grain, and nobody can tell. Netflix said in late 2025 that AV1 carried about 30% of its viewing.</p>
+      <p>Lossy formats have one rule that lossless ones do not. Every time you open, edit and re-save a JPEG or an MP3, it is approximated again and a little more is gone. Keep an original in a lossless format, such as PNG or FLAC, and export lossy copies from that.</p>
+    </div>
+  </article>
+</section>
+
+<!-- ============================================================ reference -->
+<section class="part" id="reference">
+  <header class="ph">
+    <p class="entry">appendix · reference</p>
+    <h2>Index</h2>
+  </header>
+
+  <article class="sec">
+    <aside class="lg"><b>.ext</b><span>what is inside the files you already have</span></aside>
+    <div class="body">
+      <h3>Which format is which</h3>
+      <div class="scroll">
+      <table class="t">
+        <thead><tr><th>File</th><th>Since</th><th>Method</th><th>Use it for</th></tr></thead>
+        <tbody>
+          <tr><td>.zip</td><td>1989</td><td>DEFLATE, each file separately</td><td>Sending a folder to anyone. Opens everywhere.</td></tr>
+          <tr><td>.gz</td><td>1992</td><td>DEFLATE, one stream</td><td>Unix and the web. Paired with .tar to bundle many files.</td></tr>
+          <tr><td>.bz2</td><td>1996</td><td>Burrows–Wheeler, then Huffman</td><td>Older source archives. Largely superseded.</td></tr>
+          <tr><td>.7z, .xz</td><td>1999, 2009</td><td>LZMA: huge window, range coder</td><td>The smallest archive when time is no object.</td></tr>
+          <tr><td>.lz4</td><td>2011</td><td>LZ77 alone, byte-aligned</td><td>Anything read constantly: caches, memory, file systems.</td></tr>
+          <tr><td>.br</td><td>2015</td><td>LZ77, context models, built-in dictionary</td><td>Web pages, scripts and fonts.</td></tr>
+          <tr><td>.zst</td><td>2016</td><td>LZ77, then ANS</td><td>A modern default. Fast, with a wide range of levels.</td></tr>
+          <tr><td>.png</td><td>1996</td><td>Predict each pixel from its neighbours, then DEFLATE</td><td>Screenshots, diagrams, anything with sharp edges. Lossless.</td></tr>
+          <tr><td>.flac</td><td>2001</td><td>Predict each sample, then code the error</td><td>Archiving audio. Lossless, about half size.</td></tr>
+          <tr><td>.jpg</td><td>1992</td><td>Cosine transform, quantise, Huffman</td><td>Photographs. Lossy.</td></tr>
+          <tr><td>.mp3</td><td>1993</td><td>Model of hearing, quantise, Huffman</td><td>Music and speech. Lossy.</td></tr>
+          <tr><td>.m4a, .opus</td><td>1997, 2012</td><td>AAC and Opus: the same idea as MP3, refined</td><td>Better sound than MP3 at the same size. Lossy.</td></tr>
+          <tr><td>.mp4, .webm</td><td>2003, 2010</td><td>Containers. Video as H.264, VP9 or AV1, with AAC or Opus sound</td><td>Video. The file extension does not tell you the codec.</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </article>
+
+  <article class="sec">
+    <aside class="lg"><b>185</b><span>years, on one page</span></aside>
+    <div class="body">
+      <h3>The whole timeline</h3>
+      <ol class="tl">
+        <li><b>1838</b><span>Morse and Vail give common letters the shortest telegraph codes.</span></li>
+        <li><b>1948</b><span>Shannon defines entropy and proves it is the limit of lossless coding.</span></li>
+        <li><b>1949</b><span>Shannon and Fano describe the first systematic variable-length code.</span></li>
+        <li><b>1951</b><span>Shannon's guessing game puts English near one bit per letter.</span></li>
+        <li><b>1952</b><span>Huffman publishes the optimal whole-bit code.</span></li>
+        <li><b>1965</b><span>Kolmogorov defines complexity as the shortest program that prints the data.</span></li>
+        <li><b>1967</b><span>Run-length coding is tested on television signals.</span></li>
+        <li><b>1974</b><span>Ahmed, Natarajan and Rao publish the discrete cosine transform.</span></li>
+        <li><b>1976</b><span>Rissanen and Pasco make arithmetic coding practical.</span></li>
+        <li><b>1977</b><span>Lempel and Ziv publish LZ77, the sliding window.</span></li>
+        <li><b>1978</b><span>LZ78 replaces the window with a growing dictionary.</span></li>
+        <li><b>1980</b><span>Group 3 fax puts run-length and Huffman coding in every office.</span></li>
+        <li><b>1984</b><span>Welch publishes LZW. Unix gets <code>compress</code>. Cleary and Witten publish PPM.</span></li>
+        <li><b>1985</b><span>SEA releases ARC, the archiver of the bulletin boards.</span></li>
+        <li><b>1987</b><span>CompuServe introduces GIF, built on LZW.</span></li>
+        <li><b>1988</b><span>H.261 sets the pattern for video: motion search plus a cosine transform.</span></li>
+        <li><b>1989</b><span>Phil Katz releases PKZIP and the open .zip format.</span></li>
+        <li><b>1992</b><span>gzip is released. JPEG becomes a standard.</span></li>
+        <li><b>1993</b><span>PKZIP 2 ships DEFLATE. MP3 is standardised.</span></li>
+        <li><b>1994</b><span>Burrows and Wheeler publish their transform. Unisys asks for GIF licences.</span></li>
+        <li><b>1996</b><span>PNG and bzip2 arrive. DEFLATE becomes an internet standard.</span></li>
+        <li><b>1999</b><span>7-Zip appears, and LZMA with it.</span></li>
+        <li><b>2002</b><span>Mahoney's PAQ starts the context-mixing line.</span></li>
+        <li><b>2003</b><span>The US patent on LZW expires. H.264 video is standardised.</span></li>
+        <li><b>2006</b><span>The Hutter Prize ties compression to machine intelligence.</span></li>
+        <li><b>2011</b><span>LZ4 and Snappy trade ratio for raw speed.</span></li>
+        <li><b>2012</b><span>Opus is standardised as a free audio codec.</span></li>
+        <li><b>2013</b><span>HEVC and Google's VP9 both arrive.</span></li>
+        <li><b>2014</b><span>Duda's asymmetric numeral systems reach practical form.</span></li>
+        <li><b>2015</b><span>Google releases Brotli for the web. Netflix starts encoding each title differently.</span></li>
+        <li><b>2016</b><span>Facebook releases Zstandard.</span></li>
+        <li><b>2018</b><span>The Alliance for Open Media releases AV1.</span></li>
+        <li><b>2023</b><span>Language models are shown to be strong general-purpose compressors.</span></li>
+      </ol>
+    </div>
+  </article>
+</section>
+
+<footer>Every number in a “try it” panel is computed in your browser from what you typed. Nothing is uploaded.</footer>
+</div>
+
+<script>
+(()=>{'use strict';
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const te=new TextEncoder();
+const fmt=n=>Math.round(n).toLocaleString('en-US');
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const vis=c=>c===' '?'␣':c==='\n'?'↵':c==='\t'?'⇥':c;
+const pct=x=>Math.round(x*100)+'%';
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const debounce=(f,ms=140)=>{let t;return(...a)=>{clearTimeout(t);t=setTimeout(()=>f(...a),ms)}};
+const safe=f=>{try{f()}catch(e){console.error(e)}};
+const count=it=>{const m=new Map();for(const c of it)m.set(c,(m.get(c)||0)+1);return m};
+
+/* ---------- the compressors ---------- */
+const hasCS=typeof CompressionStream==='function';
+async function pump(bytes,format){
+  return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream(format))).arrayBuffer());
+}
+async function deflate(bytes){
+  if(!hasCS) return null;
+  try{return await pump(bytes,'deflate-raw')}catch(e){}
+  try{const g=await pump(bytes,'gzip');return g.subarray(10,g.length-8)}catch(e){}
+  return null;
+}
+async function deflSize(bytes){
+  if(!bytes.length) return 0;
+  const r=await deflate(bytes);
+  return r?r.length:Math.ceil(costs(bytes).both/8);
+}
+function huffLens(freq){
+  let nodes=[...freq].map(([s,f])=>({s,f}));
+  const out=new Map();
+  if(nodes.length===1){out.set(nodes[0].s,1);return out}
+  while(nodes.length>1){nodes.sort((a,b)=>a.f-b.f);const a=nodes.shift(),b=nodes.shift();nodes.push({f:a.f+b.f,a,b})}
+  (function walk(n,d){if(n.a){walk(n.a,d+1);walk(n.b,d+1)}else out.set(n.s,d)})(nodes[0],0);
+  return out;
+}
+function huffBits(freq){if(!freq.size)return 0;const L=huffLens(freq);let t=0;for(const [s,f] of freq)t+=f*L.get(s);return t}
+function lz77(b,win=32768,maxLen=258,minLen=3){
+  const n=b.length,out=[],head=new Map(),prev=new Int32Array(n).fill(-1);
+  const key=i=>b[i]+b[i+1]*65599+b[i+2]*4303228801;
+  const ins=i=>{if(i+2<n){const k=key(i),h=head.get(k);prev[i]=h===undefined?-1:h;head.set(k,i)}};
+  let i=0;
+  while(i<n){
+    let bl=0,bd=0;
+    if(i+2<n){
+      let c=head.get(key(i)),tries=96;
+      while(c!==undefined&&c>=0&&i-c<=win&&tries-->0){
+        let l=0;while(l<maxLen&&i+l<n&&b[c+l]===b[i+l])l++;
+        if(l>bl){bl=l;bd=i-c}
+        c=prev[c];
+      }
+    }
+    if(bl>=minLen){out.push({d:bd,l:bl,i});for(let k=0;k<bl;k++)ins(i+k);i+=bl}
+    else{out.push({c:b[i],i});ins(i);i++}
+  }
+  return out;
+}
+const lenCode=l=>{if(l<=10)return[l-3,0];if(l===258)return[28,0];const m=l-3,e=Math.floor(Math.log2(m))-2;return[4*e+4+((m>>e)&3),e]};
+const distCode=d=>{if(d<=4)return[d-1,0];const e=Math.floor(Math.log2(d-1))-1;return[2*e+2+(((d-1)>>e)&1),e]};
+function costs(arr){
+  const n=arr.length,huff=huffBits(count(arr)),tk=lz77(arr);
+  let lzOnly=0,extra=0;const fl=new Map([[256,1]]),fd=new Map();
+  for(const t of tk){
+    if(t.l){lzOnly+=24;const [lc,le]=lenCode(t.l),[dc,de]=distCode(t.d);fl.set(257+lc,(fl.get(257+lc)||0)+1);fd.set(dc,(fd.get(dc)||0)+1);extra+=le+de}
+    else{lzOnly+=9;fl.set(t.c,(fl.get(t.c)||0)+1)}
+  }
+  return{raw:n*8,huff,lzOnly,both:huffBits(fl)+huffBits(fd)+extra,tokens:tk};
+}
+function prose(root){
+  const c=root.cloneNode(true);
+  $$('figure,script,style,nav,textarea',c).forEach(e=>e.remove());
+  return c.textContent.replace(/\s+/g,' ').trim();
+}
+
+/* ---------- hero: the title is as wide as the compressed size ---------- */
+const title=$('#title'),word=$('#title span'),tbar=$('#titlebar'),savedBox=$('#saved'),src=$('#src');
+let ratio=.5,w50=0,w150=0,floorHit=false;
+const proseSample='A zip file is a small miracle you stopped noticing. The same bytes come back out, yet fewer went in. Text shrinks because language repeats itself: the same words, the same endings, the same spaces between them. A compressor finds what repeats, says it once, and after that only points back to it. The more a file repeats itself, the further the title above this box will shrink.';
+const samples={
+  prose:()=>proseSample,
+  song:()=>Array(5).fill('Row, row, row your boat,\ngently down the stream.\nMerrily, merrily, merrily, merrily,\nlife is but a dream.').join('\n\n'),
+  log:()=>Array.from({length:14},(_,i)=>`{"ts":"2026-11-10T09:${String(14+i).padStart(2,'0')}:0${i%10}Z","level":"info","msg":"request served","path":"/api/items/${100+i*7}","status":200,"ms":${12+(i*37)%90}}`).join('\n'),
+  rand:()=>{const a='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/',r=new Uint8Array(600);crypto.getRandomValues(r);return[...r].map(x=>a[x&63]).join('')}
+};
+function applyRatio(){
+  const r=Math.min(1,ratio);
+  let wd=100;floorHit=false;
+  if(w150>w50+1){wd=50+100*(r*w150-w50)/(w150-w50);if(wd<50){wd=50;floorHit=true}if(wd>150)wd=150}
+  title.style.fontStretch=wd.toFixed(1)+'%';
+  savedBox.classList.toggle('none',ratio>=.995);
+  $('#savedlab').textContent=ratio<.995?pct(1-ratio)+' squeezed out':'';
+}
+function measure(){
+  const cw=tbar.clientWidth;if(!cw)return;
+  title.style.transition='none';title.style.fontSize='100px';
+  title.style.fontStretch='150%';const a=word.getBoundingClientRect().width;
+  title.style.fontStretch='50%';const b=word.getBoundingClientRect().width;
+  const fs=100*cw/a*.995;
+  title.style.fontSize=fs+'px';w150=a*fs/100;w50=b*fs/100;
+  applyRatio();void title.offsetWidth;title.style.transition='';
+}
+let heroSeq=0;
+async function heroRun(){
+  const my=++heroSeq,b=te.encode(src.value),n=b.length,m=await deflSize(b);
+  if(my!==heroSeq)return;
+  ratio=n?m/n:1;
+  $('#h-in').textContent=fmt(n);$('#h-out').textContent=fmt(m);
+  applyRatio();
+  $('#h-note').textContent=!n?'Nothing to compress yet.':m>=n?'The result is no smaller, so the title stays at full width. Short or patternless text has nothing to remove.':floorHit?'The title is as narrow as its typeface goes, so the hatched area understates the saving.':'The title is drawn at '+pct(ratio)+' of full width, the same share.';
+}
+safe(()=>{
+  src.value=samples.prose();
+  src.addEventListener('input',debounce(()=>{$$('#samples button').forEach(b=>b.classList.remove('on'));heroRun()}));
+  $('#samples').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;$$('#samples button').forEach(x=>x.classList.toggle('on',x===b));src.value=samples[b.dataset.s]();heroRun()});
+  measure();heroRun();
+  if(document.fonts&&document.fonts.ready)document.fonts.ready.then(measure);
+  addEventListener('resize',debounce(measure,120));
+});
+
+/* ---------- contents listing and per-part sizes ---------- */
+safe(async()=>{
+  const parts=$$('.part').filter(p=>$('[data-entry]',p)),rows=[];let all='';
+  for(const [i,p] of parts.entries()){
+    const t=prose(p),b=te.encode(t),m=await deflSize(b);all+=t+' ';
+    rows.push({i,id:p.id,name:$('h2',p).textContent,n:b.length,m});
+    $('[data-entry]',p).innerHTML=`${fmt(b.length)} bytes of prose → ${fmt(m)} compressed · <b>${pct(1-m/b.length)} saved</b>`;
+  }
+  $('#toc').innerHTML=rows.map(r=>`<tr><td>${fmt(r.n)}</td><td>${fmt(r.m)}</td><td>${pct(1-r.m/r.n)}</td><td><a href="#${r.id}">${r.i+1} ${esc(r.name)}</a></td></tr>`).join('')+`<tr><td></td><td></td><td></td><td><a href="#reference">Index: formats and timeline</a></td></tr>`;
+  const N=rows.reduce((a,r)=>a+r.n,0),M=rows.reduce((a,r)=>a+r.m,0),one=await deflSize(te.encode(all));
+  $('#tocfoot').innerHTML=`<tr><td>${fmt(N)}</td><td>${fmt(M)}</td><td>${pct(1-M/N)}</td><td>seven parts, compressed separately</td></tr><tr><td></td><td>${fmt(one)}</td><td>${pct(1-one/N)}</td><td>compressed as one stream, sharing what repeats between parts</td></tr>`;
+});
+
+/* ---------- part headings squeeze into place ---------- */
+safe(()=>{
+  if(reduce||!('IntersectionObserver' in window))return;
+  const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.remove('wide');io.unobserve(e.target)}}),{threshold:.3});
+  $$('.ph h2').forEach(h=>{const r=h.getBoundingClientRect();if(r.top>innerHeight*.9){h.classList.add('wide');io.observe(h)}});
+});
+
+/* ---------- morse ---------- */
+safe(()=>{
+  const M={E:'.',T:'-',A:'.-',O:'---',I:'..',N:'-.',S:'...',H:'....',R:'.-.',D:'-..',L:'.-..',C:'-.-.',U:'..-',M:'--',W:'.--',F:'..-.',G:'--.',Y:'-.--',P:'.--.',B:'-...',V:'...-',K:'-.-',J:'.---',X:'-..-',Q:'--.-',Z:'--..'};
+  $('#morsefig').innerHTML=Object.entries(M).map(([l,c])=>{
+    const u=[...c].reduce((a,x)=>a+(x==='.'?1:3),0)+c.length-1;
+    return `<div><b>${l}</b><span class="sig" role="img" aria-label="${[...c].map(x=>x==='.'?'dot':'dash').join(' ')}">${[...c].map(x=>`<i${x==='-'?' class="d"':''}></i>`).join('')}</span><small>${u}</small></div>`;
+  }).join('');
+});
+
+/* ---------- entropy meter ---------- */
+safe(()=>{
+  const inp=$('#ent-in');
+  function run(){
+    const cs=[...inp.value],n=cs.length,f=count(cs);
+    let H=0;for(const v of f.values()){const p=v/n;H-=p*Math.log2(p)}
+    if(!n){$('#ent-out').textContent='Type something to measure.';$('#ent-hist').innerHTML='';return}
+    const rows=[...f].sort((a,b)=>b[1]-a[1]),max=rows[0][1];
+    $('#ent-out').innerHTML=`${n} characters, ${f.size} different. Entropy <b>${H.toFixed(2)} bits</b> per character. At 8 bits each that is ${n*8} bits. The floor is <i>${Math.ceil(n*H)} bits</i>, ${pct(H/8)} of the size.`;
+    $('#ent-hist').innerHTML=rows.slice(0,24).map(([c,v])=>`<div class="hrow"><span>${esc(vis(c))}</span><span class="trk"><i style="width:${v/max*100}%"></i></span><span>${v}× · ${Math.log2(n/v).toFixed(1)} bits</span></div>`).join('')+(rows.length>24?`<div class="hrow"><span></span><span>and ${rows.length-24} more</span><span></span></div>`:'');
+  }
+  inp.addEventListener('input',run);
+  $('#ent-pre').addEventListener('click',e=>{const b=e.target.closest('button');if(b){inp.value=b.dataset.v;run()}});
+  run();
+});
+
+/* ---------- guessing game ---------- */
+safe(()=>{
+  const S=['THE KETTLE BEGAN TO WHISTLE JUST AS THE PHONE RANG IN THE HALL','SHE PACKED A SMALL SUITCASE AND LEFT BEFORE ANYONE ELSE WAS AWAKE','THERE IS NO SUCH THING AS A FREE LUNCH IN THIS PART OF TOWN','HE OPENED THE WINDOW AND THE SMELL OF RAIN CAME INTO THE ROOM'];
+  const G={si:0,pos:0,tried:new Set(),counts:[]};
+  const keys=$('#g-keys'),AZ='ABCDEFGHIJKLMNOPQRSTUVWXYZ ';
+  keys.innerHTML=[...AZ].map(c=>`<button type="button" data-c="${c}"${c===' '?' class="sp"':''}>${c===' '?'space':c}</button>`).join('');
+  function render(){
+    const s=S[G.si];
+    $('#g-board').innerHTML=[...s].map((c,i)=>{
+      const sp=c===' ';
+      if(i<G.pos)return `<span class="gc${sp?' sp':''}"><b>${sp?'␣':c}</b><i>${G.counts[i]}</i></span>`;
+      if(i===G.pos)return `<span class="gc now"><b>?</b><i>${G.tried.size?G.tried.size+'✗':''}</i></span>`;
+      return `<span class="gc todo"><b>·</b><i></i></span>`;
+    }).join('');
+    $$('button',keys).forEach(b=>b.disabled=G.tried.has(b.dataset.c)||G.pos>=s.length);
+    const L=G.counts.length,o=$('#g-out');
+    if(!L){o.textContent='No letters solved yet. The first one is a pure guess. It gets easier.';return}
+    const first=G.counts.filter(x=>x===1).length,avg=G.counts.reduce((a,b)=>a+b,0)/L;
+    let H=0;for(const v of count(G.counts).values()){const p=v/L;H-=p*Math.log2(p)}
+    o.innerHTML=`${L} of ${s.length} letters. Right first time: <b>${pct(first/L)}</b>. Average ${avg.toFixed(1)} guesses. `+(L>=12?`Your guess counts carry about <i>${H.toFixed(1)} bits</i> per letter, Shannon's upper estimate of the entropy.`:'Solve a dozen for an entropy estimate.')+(G.pos>=s.length?' Sentence complete.':'');
+  }
+  function guess(c){
+    const s=S[G.si];if(G.pos>=s.length||G.tried.has(c))return;
+    if(c===s[G.pos]){G.counts.push(G.tried.size+1);G.pos++;G.tried.clear()}else G.tried.add(c);
+    render();
+  }
+  keys.addEventListener('click',e=>{const b=e.target.closest('button');if(b)guess(b.dataset.c)});
+  $('#game').addEventListener('keydown',e=>{
+    if(e.ctrlKey||e.metaKey||e.altKey)return;
+    const c=e.key.toUpperCase();
+    if(c.length===1&&AZ.includes(c)){if(c===' '&&e.target.closest('button'))return;e.preventDefault();guess(c)}
+  });
+  $('#g-new').addEventListener('click',()=>{G.si=(G.si+1)%S.length;G.pos=0;G.tried.clear();G.counts=[];render()});
+  render();
+});
+
+/* ---------- huffman ---------- */
+safe(()=>{
+  const inp=$('#huf-in'),H={t:null,step:0};
+  function build(text){
+    const f=count(text);let id=0;
+    const leaves=[...f].sort((a,b)=>b[1]-a[1]||(a[0]<b[0]?-1:1)).map(([s,c])=>({id:id++,s,f:c,lv:0}));
+    const merges=[];let pool=[...leaves];
+    while(pool.length>1){pool.sort((a,b)=>a.f-b.f||a.id-b.id);const a=pool.shift(),b=pool.shift(),n={id:id++,f:a.f+b.f,a,b,lv:Math.max(a.lv,b.lv)+1};merges.push(n);pool.push(n)}
+    const root=pool[0],codes=new Map();let x=0;
+    (function walk(n,code){if(n.a){walk(n.a,code+'0');walk(n.b,code+'1');n.x=(n.a.x+n.b.x)/2}else{n.x=x++;codes.set(n.s,code||'0')}})(root,'');
+    return{leaves,merges,root,codes,f};
+  }
+  function draw(){
+    const cs=[...inp.value];
+    if(!cs.length){$('#huf-tree').innerHTML='';$('#huf-table').innerHTML='';$('#huf-bits').textContent='';$('#huf-status').textContent='Type a message to build its tree.';return}
+    const {leaves,merges,root,codes,f}=H.t,k=H.step,done=k>=merges.length;
+    const cw=58,rh=58,W=Math.max(leaves.length*cw,cw*2),Ht=root.lv*rh+(done?96:80);
+    const X=n=>n.x*cw+cw/2,Y=n=>Ht-(done?64:48)-n.lv*rh;
+    // on the finished tree, the selected character's path from the root is drawn in colour
+    const path=new Set();if(done&&H.sel!=null){(function f(n){if(!n.a)return n.s===H.sel;if(f(n.a)){path.add(n.a.id);return true}if(f(n.b)){path.add(n.b.id);return true}return false})(root)}
+    const shown=merges.slice(0,k),kids=new Set();shown.forEach(n=>{kids.add(n.a.id);kids.add(n.b.id)});
+    const pool=[...leaves,...shown].filter(n=>!kids.has(n.id)).sort((a,b)=>a.f-b.f||a.id-b.id);
+    const nxt=done?[]:[pool[0].id,pool[1].id];
+    let g='';
+    for(const n of shown)for(const [ch,bit] of [[n.a,'0'],[n.b,'1']]){
+      const on=path.has(ch.id),mx=(X(n)+X(ch))/2,my=(Y(n)+Y(ch))/2;
+      g+=`<line${on?' class="on"':''} x1="${X(n)}" y1="${Y(n)}" x2="${X(ch)}" y2="${Y(ch)}"/><text class="e${on?' on':''}" x="${mx+(bit==='0'?-9:9)}" y="${my+4}">${bit}</text>`;
+    }
+    for(const n of shown)g+=`<g class="${n===merges[k-1]&&!done?'new':''}${nxt.includes(n.id)?' nxt':''}"><circle cx="${X(n)}" cy="${Y(n)}" r="13"/><text x="${X(n)}" y="${Y(n)+4}">${n.f}</text></g>`;
+    for(const n of leaves)g+=`<g class="${nxt.includes(n.id)?'nxt':''}${done?' lf':''}${done&&n.s===H.sel?' on':''}" data-s="${esc(n.s)}"><rect x="${X(n)-15}" y="${Y(n)-14}" width="30" height="28" rx="2"/><text x="${X(n)}" y="${Y(n)+4}">${esc(vis(n.s))}</text><text class="c" x="${X(n)}" y="${Y(n)+30}">×${n.f}</text>${done?`<text class="cd" x="${X(n)}" y="${Y(n)+45}">${codes.get(n.s)}</text>`:''}</g>`;
+    $('#huf-tree').innerHTML=`<svg width="${W}" height="${Ht}" viewBox="0 0 ${W} ${Ht}" role="img" aria-label="Huffman tree after ${k} of ${merges.length} joins">${g}</svg>`;
+    $('#huf-step').disabled=$('#huf-all').disabled=done;
+    const nm=n=>n.a?`a join of weight ${n.f}`:`“${vis(n.s)}” (${n.f})`;
+    if(!done){
+      $('#huf-status').innerHTML=`Join ${k+1} of ${merges.length}. The two lightest are ${esc(nm(pool[0]))} and ${esc(nm(pool[1]))}. Together they will weigh <b>${pool[0].f+pool[1].f}</b>.`;
+      $('#huf-table').innerHTML='';$('#huf-bits').textContent='';return;
+    }
+    let total=0;const rows=[...f].sort((a,b)=>b[1]-a[1]).map(([s,c])=>{const cd=codes.get(s);total+=c*cd.length;return `<tr><td>${esc(vis(s))}</td><td class="n">${c}</td><td>${cd}</td><td class="n">${c*cd.length}</td></tr>`}).join('');
+    let Hs=0;for(const v of f.values()){const p=v/cs.length;Hs-=p*Math.log2(p)}
+    $('#huf-status').innerHTML=`Finished. ${cs.length} characters take <b>${total} bits</b> with this code, against ${cs.length*8} at 8 bits each. The entropy floor is <i>${Math.ceil(Hs*cs.length)} bits</i>.`;
+    $('#huf-table').innerHTML=`<table class="t"><thead><tr><th>Character</th><th class="n">Count</th><th>Code</th><th class="n">Bits used</th></tr></thead><tbody>${rows}</tbody></table>`;
+    $('#huf-bits').innerHTML=cs.map((c,i)=>i%2?`<b>${codes.get(c)}</b>`:`<i>${codes.get(c)}</i>`).join('');
+  }
+  function reset(finish){const cs=[...inp.value];H.t=cs.length?build(cs):null;H.step=finish&&H.t?H.t.merges.length:0;H.sel=H.t?H.t.leaves[0].s:null;draw()}
+  $('#huf-tree').addEventListener('click',e=>{const l=e.target.closest('.lf');if(l){H.sel=l.dataset.s;draw()}});
+  inp.addEventListener('input',()=>reset(true));
+  $('#huf-reset').addEventListener('click',()=>reset(false));
+  $('#huf-step').addEventListener('click',()=>{if(H.t&&H.step<H.t.merges.length){H.step++;draw()}});
+  $('#huf-all').addEventListener('click',()=>reset(true));
+  reset(true);
+});
+
+/* ---------- arithmetic coding ---------- */
+safe(()=>{
+  const inp=$('#ari-in');
+  function run(){
+    const s=[...inp.value].slice(0,12),n=s.length;
+    if(!n){$('#ari-rows').innerHTML='';$('#ari-out').textContent='Type a short message.';return}
+    const f=count(s),syms=[...f.keys()].sort();let lo=0,hi=1,html='',prev=null;
+    for(const ch of s){
+      // a wedge from the slice just chosen to the full width of the next row: the zoom
+      if(prev){const a=(prev[0]*100).toFixed(3),b=(prev[1]*100).toFixed(3);html+=`<div class="azoom" aria-hidden="true"><span></span><svg viewBox="0 0 100 10" preserveAspectRatio="none"><polygon points="${a},0 ${b},0 100,10 0,10"/></svg></div>`;}
+      const w=hi-lo;let c=lo,pick;
+      const segs=syms.map(q=>{const p=f.get(q)/n,g={q,p,lo:c,hi:c+w*p};c+=w*p;if(q===ch)pick=g;return g});
+      html+=`<div class="arow"><span>${esc(vis(ch))}</span><div class="abar">${segs.map(g=>`<span style="width:${g.p*100}%"${g===pick?' class="pk"':''}>${esc(vis(g.q))}</span>`).join('')}</div><span class="iv">[${pick.lo.toFixed(6)}, ${pick.hi.toFixed(6)})</span></div>`;
+      prev=[(pick.lo-lo)/w,(pick.hi-lo)/w];lo=pick.lo;hi=pick.hi;
+    }
+    let bits='0';for(let k=1;k<=52;k++){const m=Math.ceil(lo*2**k);if(m/2**k<hi){bits=m.toString(2).padStart(k,'0');break}}
+    const hb=f.size>1?huffBits(f):n;
+    $('#ari-rows').innerHTML=html;
+    $('#ari-out').innerHTML=`Final interval is ${(hi-lo).toPrecision(3)} wide. The shortest binary fraction inside it is 0.${bits}, so the message is <b>${bits.length} bits</b>: ${bits}. Huffman needs <i>${hb} bits</i> for the same message, and plain text ${n*8}.`;
+  }
+  inp.addEventListener('input',run);run();
+});
+
+/* ---------- run-length ---------- */
+safe(()=>{
+  const W=32,Hh=16,grid=$('#rle-grid'),px=new Uint8Array(W*Hh);
+  grid.innerHTML='<i></i>'.repeat(W*Hh);
+  const cells=[...grid.children];cells.forEach((c,i)=>c._k=i);
+  const presets={
+    shape:(x,y)=>((x-8)**2+(y-7.5)**2<31)||(x>=17&&x<=29&&y>=3&&y<=5)||(x>=22&&x<=24&&y>=3&&y<=12),
+    clear:()=>false,
+    stripes:(x,y)=>y%4<2,
+    check:(x,y)=>(x+y)%2===1,
+    noise:()=>Math.random()<.5
+  };
+  function load(name){for(let y=0;y<Hh;y++)for(let x=0;x<W;x++)px[y*W+x]=presets[name](x,y)?1:0;render()}
+  function render(){
+    let total=0;const lines=[];
+    for(let y=0;y<Hh;y++){
+      const runs=[];let cur=0,c=0;
+      for(let x=0;x<W;x++){const v=px[y*W+x];if(v===cur)c++;else{runs.push(c);cur=v;c=1}}
+      runs.push(c);total+=runs.length;
+      lines.push('<span>'+String(y+1).padStart(2,' ')+'  '+runs.map((r,i)=>i%2?`<b>${r}</b>`:r).join(' ')+'</span>');
+    }
+    cells.forEach((c,i)=>c.classList.toggle('on',!!px[i]));
+    const bits=total*6,raw=W*Hh;
+    $('#rle-out').innerHTML=`${total} runs × 6 bits = <b>${fmt(bits)} bits</b>, against ${raw} for the raw pixels. `+(bits<raw?`<i>${pct(1-bits/raw)} smaller.</i>`:`<b>${(bits/raw).toFixed(1)}× larger.</b>`);
+    $('#rle-runs').innerHTML=lines.join('');
+  }
+  let paint=null;
+  const at=e=>{const c=document.elementFromPoint(e.clientX,e.clientY);return c&&c.parentNode===grid?c:null};
+  grid.addEventListener('pointerdown',e=>{const c=at(e);if(!c)return;e.preventDefault();paint=px[c._k]?0:1;px[c._k]=paint;render();try{grid.setPointerCapture(e.pointerId)}catch(_){}});
+  grid.addEventListener('pointermove',e=>{if(paint===null)return;const c=at(e);if(c&&px[c._k]!==paint){px[c._k]=paint;render()}});
+  ['pointerup','pointercancel'].forEach(t=>grid.addEventListener(t,()=>{paint=null}));
+  $('#rle-pre').addEventListener('click',e=>{const b=e.target.closest('button');if(b)load(b.dataset.p)});
+  load('shape');
+});
+
+/* ---------- LZ77 ---------- */
+safe(()=>{
+  const inp=$('#lz-in'),L={cs:[],tk:[],s:0,win:32,timer:null};
+  function build(){
+    L.cs=[...inp.value];L.win=+$('#lz-win').value;
+    L.tk=lz77(L.cs.map(c=>c.codePointAt(0)),L.win,258,3);
+    let best=0;L.tk.forEach((t,i)=>{if(t.l&&t.l>(L.tk[best].l||0))best=i});
+    L.s=best;draw();
+  }
+  function draw(){
+    const {cs,tk,s}=L;
+    if(!tk.length){$('#lz-text').textContent='';$('#lz-chips').innerHTML='';$('#lz-info').textContent='Type some text.';$('#lz-sum').textContent='';return}
+    const cls=new Array(cs.length).fill('todo'),t=tk[s];
+    tk.forEach((k,j)=>{if(j<s){const len=k.l||1;for(let q=0;q<len;q++)cls[k.i+q]=(k.l?'mat':'lit')+(k.i+q<t.i-L.win?' old':'')}});
+    const len=t.l||1;for(let q=0;q<len;q++)cls[t.i+q]='cur';
+    if(t.l)for(let q=0;q<t.l;q++){const p=t.i-t.d+q;cls[p]=(cls[p]==='cur'?'cur ':cls[p].replace(' old','')+' ')+'src'}
+    $('#lz-text').innerHTML=cs.map((c,i)=>`<span class="${cls[i]}">${esc(c)}</span>`).join('');
+    $('#lz-chips').innerHTML=tk.map((k,j)=>`<span class="${k.l?'m':''}${j===s?' now':j>s?' todo':''}">${k.l?`⟨${k.d},${k.l}⟩`:esc(vis(String.fromCodePoint(k.c)))}</span>`).join('');
+    const piece=cs.slice(t.i,t.i+len).join('');
+    $('#lz-info').innerHTML=`Step ${s+1} of ${tk.length}. `+(t.l?`“${esc(piece)}” appeared ${t.d} characters back, so store <b>⟨${t.d},${t.l}⟩</b>: go back ${t.d}, copy ${t.l}.`+(t.d<t.l?' The copy overlaps itself.':''):`Nothing in the window matches three or more characters here, so store the letter <b>${esc(vis(piece))}</b> itself.`);
+    const lits=tk.filter(k=>!k.l).length,mat=tk.length-lits,bits=lits*9+mat*24;
+    $('#lz-sum').innerHTML=`Whole text: ${cs.length} characters become ${tk.length} items, ${lits} letters and ${mat} copies. At 9 bits a letter and 24 a copy that is <b>${fmt(bits)} bits</b> against ${fmt(cs.length*8)}.`;
+  }
+  const stop=()=>{clearInterval(L.timer);L.timer=null;$('#lz-play').textContent='Play'};
+  const go=d=>{if(!L.tk.length)return;L.s=Math.max(0,Math.min(L.tk.length-1,L.s+d));draw()};
+  $('#lz-prev').addEventListener('click',()=>{stop();go(-1)});
+  $('#lz-next').addEventListener('click',()=>{stop();go(1)});
+  $('#lz-play').addEventListener('click',()=>{
+    if(L.timer){stop();return}
+    if(L.s>=L.tk.length-1)L.s=0;draw();
+    $('#lz-play').textContent='Pause';
+    L.timer=setInterval(()=>{if(L.s>=L.tk.length-1){stop();return}go(1)},420);
+  });
+  inp.addEventListener('input',()=>{stop();build()});
+  $('#lz-win').addEventListener('change',()=>{stop();build()});
+  build();
+});
+
+/* ---------- LZW ---------- */
+safe(()=>{
+  const inp=$('#lzw-in');
+  function run(){
+    const cs=[...inp.value],dict=new Map(),rows=[];let next=256,w='';
+    const emit=(w,add)=>{rows.push({out:w,code:dict.has(w)?dict.get(w):w.codePointAt(0),add,addCode:add?next:null});if(add)dict.set(add,next++)};
+    for(const c of cs){const wc=w+c;if(w===''||dict.has(wc))w=wc;else{emit(w,wc);w=c}}
+    if(w!=='')emit(w,null);
+    if(!rows.length){$('#lzw-out').textContent='Type a message.';$('#lzw-table').innerHTML='';return}
+    const show=s=>esc([...s].map(vis).join(''));
+    $('#lzw-out').innerHTML=`${cs.length} characters go out as <b>${rows.length} codes</b>. At 9 bits a code that is ${rows.length*9} bits, against ${cs.length*8}. ${rows.filter(r=>r.code>255).length} of the codes are phrases learned on the way.`;
+    $('#lzw-table').innerHTML=`<table class="t"><thead><tr><th class="n">Step</th><th class="n">Sends code</th><th>Which means</th><th>Then adds to the dictionary</th></tr></thead><tbody>${rows.map((r,i)=>`<tr${r.code>255?' class="hi"':''}><td class="n">${i+1}</td><td class="n">${r.code}</td><td>${show(r.out)}</td><td>${r.add?`${r.addCode} = ${show(r.add)}`:'nothing, the message is finished'}</td></tr>`).join('')}</tbody></table>`;
+  }
+  inp.addEventListener('input',run);run();
+});
+
+/* ---------- DEFLATE stages ---------- */
+safe(()=>{
+  const ta=$('#df-in');let mode='part',seq=0;
+  const text=()=>mode==='part'?prose($('#repetition')):mode==='page'?prose($('.page')):ta.value;
+  async function run(){
+    const my=++seq,b=te.encode(text()),n=b.length;
+    if(!n){$('#df-bars').innerHTML='<p class="out">Nothing to compress.</p>';return}
+    const c=costs(b),real=await deflate(b);if(my!==seq)return;
+    const rows=[['Stored as it is',n,0],['Huffman codes only',Math.ceil(c.huff/8),0],['LZ77 only',Math.ceil(c.lzOnly/8),0],['LZ77, then Huffman',Math.ceil(c.both/8),0]];
+    if(real)rows.push(["Your browser's DEFLATE",real.length,1]);
+    $('#df-bars').innerHTML=rows.map(([l,v,hot])=>`<div class="bar${hot?' hot':''}"><span>${l}</span><span class="trk"><i style="width:${Math.min(100,v/n*100)}%"></i></span><span class="v">${fmt(v)} B · ${pct(v/n)}</span></div>`).join('');
+  }
+  $('#df-src').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;mode=b.dataset.s;$$('#df-src button').forEach(x=>x.classList.toggle('on',x===b));$('#df-lab').hidden=mode!=='own';run()});
+  ta.addEventListener('input',debounce(run));
+  run();
+});
+
+/* ---------- BWT ---------- */
+safe(()=>{
+  const inp=$('#bwt-in');
+  const runsOf=s=>{let r=0;for(let i=0;i<s.length;i++)if(i===0||s[i]!==s[i-1])r++;return r};
+  function run(){
+    const raw=[...inp.value.replace(/\$/g,'')].slice(0,28);
+    if(!raw.length){$('#bwt-fig').innerHTML='';$('#bwt-out').textContent='Type a word or two.';return}
+    const s=[...raw,'\0'],n=s.length,rot=i=>s.slice(i).concat(s.slice(0,i));
+    const all=Array.from({length:n},(_,i)=>rot(i)),sorted=[...all].sort((a,b)=>{for(let i=0;i<n;i++){if(a[i]!==b[i])return a[i]<b[i]?-1:1}return 0});
+    const d=c=>c==='\0'?'$':c===' '?'␣':esc(c);
+    const lastCol=sorted.map(r=>r[n-1]),rid=[];let rk=0;lastCol.forEach((c,i)=>{if(i&&c!==lastCol[i-1])rk++;rid.push(rk)});
+    const line=(r,mark,i)=>mark?`<u>${r.slice(0,-1).map(d).join('')}</u><b class="r${rid[i]%2}">${d(r[n-1])}</b>`:r.map(d).join('');
+    $('#bwt-fig').innerHTML=`<div><h4>Every rotation</h4><pre>${all.map(r=>line(r,false)).join('\n')}</pre></div><div><h4>Sorted, last column kept</h4><pre>${sorted.map((r,i)=>line(r,true,i)).join('\n')}</pre></div>`;
+    const last=sorted.map(r=>r[n-1]);
+    const grp=[];last.forEach((c,i)=>{if(i&&c===last[i-1])grp[grp.length-1].push(c);else grp.push([c])});
+    $('#bwt-out').innerHTML=`Output: <span class="runout">${grp.map((g,i)=>`<span class="r${i%2}${g.length>1?' l':''}">${g.map(d).join('')}</span>`).join('')}</span><br>The original changes character ${runsOf(s)-1} times from start to end. The output changes <i>${runsOf(last)-1} times</i>. Same letters, fewer and longer runs.`;
+  }
+  inp.addEventListener('input',run);run();
+});
+
+/* ---------- surprise heat map ---------- */
+safe(()=>{
+  const ta=$('#ht-in'),kr=$('#ht-k');
+  function surprise(cs,K){
+    const ctx=Array.from({length:K+1},()=>new Map()),out=[];
+    for(let i=0;i<cs.length;i++){
+      const ch=cs[i];let p=0,e=1,found=false;
+      for(let k=Math.min(K,i);k>=0;k--){
+        const t=ctx[k].get(cs.slice(i-k,i).join(''));if(!t)continue;
+        const den=t.n+t.m.size,c=t.m.get(ch)||0;
+        if(c){p=e*c/den;found=true;break}
+        e*=t.m.size/den;
+      }
+      if(!found)p=e/256;
+      out.push(-Math.log2(p));
+      for(let k=0;k<=Math.min(K,i);k++){const key=cs.slice(i-k,i).join('');let t=ctx[k].get(key);if(!t){t={n:0,m:new Map()};ctx[k].set(key,t)}t.n++;t.m.set(ch,(t.m.get(ch)||0)+1)}
+    }
+    return out;
+  }
+  let seq=0;
+  async function run(){
+    const my=++seq,cs=[...ta.value],K=+kr.value;$('#ht-kv').textContent=K;
+    if(!cs.length){$('#ht-fig').innerHTML='';$('#ht-out').textContent='Type some text.';return}
+    const b=surprise(cs,K),tot=b.reduce((a,x)=>a+x,0);
+    $('#ht-fig').innerHTML=cs.map((c,i)=>`<span style="--h:${Math.min(1,b[i]/9).toFixed(3)}" title="${b[i].toFixed(1)} bits">${esc(c)}</span>`).join('');
+    const n=te.encode(ta.value).length,real=await deflSize(te.encode(ta.value));if(my!==seq)return;
+    $('#ht-out').innerHTML=`${cs.length} characters cost this model <b>${fmt(tot)} bits</b>, an average of ${(tot/cs.length).toFixed(2)} per character. That is ${fmt(Math.ceil(tot/8))} bytes, against ${fmt(n)} raw and <i>${fmt(real)}</i> from DEFLATE.`;
+  }
+  ta.addEventListener('input',debounce(run));kr.addEventListener('input',run);run();
+});
+
+/* ---------- the trade: ratio against decompression speed ---------- */
+safe(()=>{
+  const D=[['LZ4',48,4000,'l',0,-13],['Snappy',48,1700,'m',0,-13],['Zstandard',35,1600,'m',0,-14],['Brotli',37,430,'r',9,4],['zlib',36,400,'m',-2,-12]];
+  // drawn at the container's own width so the text stays at 11px on a phone
+  const box=$('#scat');let lastW=0;
+  function draw(){const W=Math.round(Math.max(300,Math.min(640,box.clientWidth||640)));if(W===lastW)return;lastW=W;
+  const Hh=W<480?220:250,x0=W<480?44:64,x1=W-(W<480?14:28),y0=22,y1=Hh-44,L=Math.log10,X=v=>x0+(L(v)-L(300))/(L(5200)-L(300))*(x1-x0),Y=p=>y0+(p-32)/(50-32)*(y1-y0);
+  let g=`<rect class="bz" x="${X(1000)}" y="${y0}" width="${x1-X(1000)}" height="${Y(40)-y0}"/>`;
+  [400,1000,2000,4000].forEach(v=>{g+=`<line class="ax" x1="${X(v)}" y1="${y0}" x2="${X(v)}" y2="${y1}"/><text x="${X(v)}" y="${y1+16}" text-anchor="middle">${v.toLocaleString('en-US')}</text>`});
+  [35,40,45,50].forEach(p=>{g+=`<line class="ax" x1="${x0}" y1="${Y(p)}" x2="${x1}" y2="${Y(p)}"/><text x="${x0-8}" y="${Y(p)+4}" text-anchor="end">${p}%</text>`});
+  g+=`<text x="${(x0+x1)/2}" y="${y1+34}" text-anchor="middle">decompression speed, MB/s (log scale)</text><text x="4" y="${y0-8}" text-anchor="start">file shrinks to</text>`;
+  g+=`<text class="better" x="${x1-6}" y="${Y(40)-7}" text-anchor="end">smaller and faster ↗</text>`;
+  D.forEach(([n,p,v,a,dx,dy])=>{const z=n==='Zstandard',an=a==='l'?'end':a==='r'?'start':'middle';
+    g+=`<circle${z?' class="z"':''} cx="${X(v)}" cy="${Y(p)}" r="${z?7:5.5}"/><text class="n${z?' z':''}" x="${X(v)+dx}" y="${Y(p)+dy}" text-anchor="${an}">${n}</text>`});
+  box.innerHTML=`<svg viewBox="0 0 ${W} ${Hh}" style="max-width:${W}px" role="img" aria-label="Scatter chart of file size against decompression speed for five compressors">${g}</svg>`;}
+  draw();try{new ResizeObserver(draw).observe(box)}catch(_){}
+});
+
+/* ---------- compress it again ---------- */
+safe(()=>{
+  const R={bytes:null,sizes:[],busy:false};
+  const bars=$('#rd-bars'),out=$('#rd-out'),go=$('#rd-go');
+  function render(){
+    const n0=R.sizes[0];
+    bars.innerHTML=R.sizes.map((v,i)=>`<div class="bar${i?' hot':''}"><span>${i?'After pass '+i:'Original'}</span><span class="trk"><i style="width:${Math.min(100,v/n0*100)}%"></i></span><span class="v">${fmt(v)} B</span></div>`).join('');
+    const k=R.sizes.length-1;
+    if(k>=1){const d=R.sizes[k]-R.sizes[k-1];out.innerHTML=`Pass ${k} ${d<0?`removed <i>${fmt(-d)} bytes</i>`:`<b>added ${fmt(d)} bytes</b>`}.`}
+    go.disabled=R.busy||k>=7;
+  }
+  async function pass(){
+    if(R.busy)return;R.busy=true;go.disabled=true;
+    try{R.bytes=await pump(R.bytes,'gzip');R.sizes.push(R.bytes.length)}catch(e){out.textContent='This browser cannot run gzip from a page, so this panel is switched off.'}
+    R.busy=false;render();
+  }
+  async function start(kind){
+    if(kind==='rand'){R.bytes=new Uint8Array(20000);crypto.getRandomValues(R.bytes)}
+    else{let t=prose($('.page'));while(te.encode(t).length<20000)t+=' '+t;R.bytes=te.encode(t).slice(0,20000)}
+    R.sizes=[R.bytes.length];out.textContent='';render();await pass();
+  }
+  if(!hasCS){out.textContent='This browser cannot run gzip from a page, so this panel is switched off.';go.disabled=true;return}
+  go.addEventListener('click',pass);
+  $('#rd-src').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||R.busy)return;$$('#rd-src button').forEach(x=>x.classList.toggle('on',x===b));start(b.dataset.s)});
+  start('text');
+});
+
+/* ---------- DCT ---------- */
+safe(()=>{
+  const N=128,QT=[16,11,10,16,24,40,51,61,12,12,14,19,26,58,60,55,14,13,16,24,40,57,69,56,14,17,22,29,51,87,80,62,18,22,37,56,68,109,103,77,24,35,55,64,81,104,113,92,49,64,78,87,103,121,120,101,72,92,95,98,112,100,103,99];
+  const A=[];for(let u=0;u<8;u++){A[u]=[];for(let x=0;x<8;x++)A[u][x]=(u?1:Math.SQRT1_2)/2*Math.cos((2*x+1)*u*Math.PI/16)}
+  function dct(b,inv){
+    const t=new Float64Array(64),o=new Float64Array(64);
+    for(let i=0;i<8;i++)for(let j=0;j<8;j++){let s=0;for(let k=0;k<8;k++)s+=(inv?A[k][j]:A[j][k])*b[i*8+k];t[i*8+j]=s}
+    for(let i=0;i<8;i++)for(let j=0;j<8;j++){let s=0;for(let k=0;k<8;k++)s+=(inv?A[k][i]:A[i][k])*t[k*8+j];o[i*8+j]=s}
+    return o;
+  }
+  const ca=$('#dct-a'),ga=ca.getContext('2d');
+  const gr=ga.createLinearGradient(0,0,N,N);gr.addColorStop(0,'#2a2a2a');gr.addColorStop(1,'#d8d8d8');ga.fillStyle=gr;ga.fillRect(0,0,N,N);
+  ga.fillStyle='#f2f2f2';ga.beginPath();ga.arc(90,38,24,0,Math.PI*2);ga.fill();
+  ga.strokeStyle='#101010';ga.lineWidth=1;for(let i=0;i<9;i++){ga.beginPath();ga.moveTo(4+i*5,124);ga.lineTo(30+i*5,84);ga.stroke()}
+  ga.fillStyle='#0c0c0c';ga.font='bold 46px Georgia,"Times New Roman",serif';ga.fillText('Zip',50,116);
+  const im=ga.getImageData(0,0,N,N);let seed=7;
+  for(let y=6;y<42;y++)for(let x=6;x<42;x++){seed=(seed*1103515245+12345)&0x7fffffff;const v=60+(seed>>16)%140,p=(y*N+x)*4;im.data[p]=im.data[p+1]=im.data[p+2]=v}
+  const gray=new Float64Array(N*N);
+  for(let i=0;i<N*N;i++){const v=Math.round(.299*im.data[i*4]+.587*im.data[i*4+1]+.114*im.data[i*4+2]);gray[i]=v;im.data[i*4]=im.data[i*4+1]=im.data[i*4+2]=v;im.data[i*4+3]=255}
+  ga.putImageData(im,0,0);
+  const gb=$('#dct-b').getContext('2d'),gc=$('#dct-c').getContext('2d'),ob=gb.createImageData(N,N),oc=gc.createImageData(N,N),qs=$('#dct-q');
+  function run(){
+    const Q=+qs.value,sc=Q<50?5000/Q:200-2*Q,q=QT.map(v=>Math.max(1,Math.min(255,Math.floor((v*sc+50)/100))));
+    let nz=0,err=0;const blk=new Float64Array(64);
+    for(let by=0;by<N;by+=8)for(let bx=0;bx<N;bx+=8){
+      for(let y=0;y<8;y++)for(let x=0;x<8;x++)blk[y*8+x]=gray[(by+y)*N+bx+x]-128;
+      const F=dct(blk,false);
+      for(let i=0;i<64;i++){const v=Math.round(F[i]/q[i]);if(v)nz++;F[i]=v*q[i]}
+      const r=dct(F,true);
+      for(let y=0;y<8;y++)for(let x=0;x<8;x++){
+        const p=((by+y)*N+bx+x)*4,v=Math.max(0,Math.min(255,Math.round(r[y*8+x]+128))),d=v-gray[(by+y)*N+bx+x];err+=d*d;
+        ob.data[p]=ob.data[p+1]=ob.data[p+2]=v;ob.data[p+3]=255;
+        const e=Math.max(0,Math.min(255,128+d*4));oc.data[p]=oc.data[p+1]=oc.data[p+2]=e;oc.data[p+3]=255;
+      }
+    }
+    gb.putImageData(ob,0,0);gc.putImageData(oc,0,0);
+    $('#dct-qv').textContent=Q;
+    $('#dct-out').innerHTML=`At quality ${Q}, <b>${fmt(nz)} of ${fmt(N*N)}</b> coefficients survive rounding (${(nz/(N*N)*100).toFixed(1)}%). Everything else is a zero, and long runs of zeros cost almost nothing to store. Average error per pixel: ${Math.sqrt(err/(N*N)).toFixed(1)} grey levels out of 255.`;
+  }
+  qs.addEventListener('input',run);run();
+});
+
+/* ---------- auditory masking ---------- */
+safe(()=>{
+  const W=640,Hh=300,m={l:40,r:12,t:10,b:30},fs=$('#mk-f'),ls=$('#mk-l');
+  const fx=f=>m.l+(Math.log10(f)-Math.log10(20))/3*(W-m.l-m.r);
+  const ly=d=>m.t+(100-Math.max(-10,Math.min(100,d)))/110*(Hh-m.t-m.b);
+  const tq=f=>{const k=f/1000;return 3.64*k**-.8-6.5*Math.exp(-.6*(k-3.3)**2)+1e-3*k**4};
+  const bark=f=>13*Math.atan(.00076*f)+3.5*Math.atan((f/7500)**2);
+  const thr=(f,fm,L)=>{const dz=bark(f)-bark(fm);return Math.max(tq(f),dz<0?L-12+27*dz:L-12-(24+230/fm-.2*L)*dz)};
+  const comps=[[110,62],[180,48],[260,38],[400,55],[620,35],[800,44],[1050,30],[1300,52],[1600,40],[2100,33],[2800,46],[3600,28],[4800,36],[6500,42],[9000,30],[13000,25]];
+  const fq=Array.from({length:140},(_,i)=>20*10**(i/139*3));
+  let kept=[];
+  function run(){
+    const fm=Math.round(150*(8000/150)**(fs.value/100)),L=+ls.value;
+    $('#mk-fv').textContent=fmt(fm)+' Hz';$('#mk-lv').textContent=L+' dB';
+    const path=g=>fq.map((f,i)=>(i?'L':'M')+fx(f).toFixed(1)+' '+ly(g(f)).toFixed(1)).join('');
+    let g='';
+    for(const d of [0,20,40,60,80,100])g+=`<line class="ax" x1="${m.l}" x2="${W-m.r}" y1="${ly(d)}" y2="${ly(d)}"/><text x="${m.l-6}" y="${ly(d)+4}" text-anchor="end">${d}</text>`;
+    for(const [f,t] of [[50,'50'],[100,'100'],[200,'200'],[500,'500'],[1000,'1k'],[2000,'2k'],[5000,'5k'],[10000,'10k Hz']])g+=`<text x="${fx(f)}" y="${Hh-10}" text-anchor="middle">${t}</text>`;
+    g+=`<text x="${m.l+4}" y="${m.t+10}">dB</text>`;
+    g+=`<path class="mask" d="${path(f=>thr(f,fm,L))}L${W-m.r} ${ly(-10)}L${m.l} ${ly(-10)}Z"/><path class="quiet" d="${path(tq)}"/>`;
+    kept=[[fm,L]];let gone=0;
+    for(const [f,l] of comps){
+      const out=l<thr(f,fm,L);if(out)gone++;else kept.push([f,l]);
+      g+=`<g${out?' class="gone"':''}><line class="stem" x1="${fx(f)}" x2="${fx(f)}" y1="${ly(-10)}" y2="${ly(l)}"/><circle class="dot" cx="${fx(f)}" cy="${ly(l)}" r="4"/></g>`;
+    }
+    g+=`<line class="loud" x1="${fx(fm)}" x2="${fx(fm)}" y1="${ly(-10)}" y2="${ly(L)}"/><circle class="loudd" cx="${fx(fm)}" cy="${ly(L)}" r="5.5"/>`;
+    $('#mk-fig').innerHTML=`<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Hearing threshold against frequency, with a loud tone and sixteen quieter tones">${g}</svg>`;
+    $('#mk-out').innerHTML=`<b>${gone} of 16</b> quieter tones sit below the line. An encoder can drop them or store them very roughly, and keep its bits for the <i>${16-gone}</i> you can hear.`;
+  }
+  let ac;
+  function play(list){
+    try{
+      ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume();
+      const t=ac.currentTime+.04,g=ac.createGain();
+      g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(1,t+.05);g.gain.setValueAtTime(1,t+1.3);g.gain.linearRampToValueAtTime(0,t+1.42);g.connect(ac.destination);
+      for(const [f,l] of list){const o=ac.createOscillator(),a=ac.createGain();o.frequency.value=f;a.gain.value=.3*10**((l-90)/20);o.connect(a);a.connect(g);o.start(t);o.stop(t+1.45)}
+    }catch(e){$('#mk-out').textContent='This browser would not play sound from the page.'}
+  }
+  $('#mk-all').addEventListener('click',()=>play([kept[0],...comps]));
+  $('#mk-kept').addEventListener('click',()=>play(kept));
+  fs.addEventListener('input',run);ls.addEventListener('input',run);run();
+});
+
+/* ---------- motion compensation ---------- */
+safe(()=>{
+  const N=128,B=16,R=6,ts=$('#mc-t'),vs=$('#mc-v');
+  const hash=(x,y,t)=>{let h=Math.imul(x,374761393)^Math.imul(y,668265263)^Math.imul(t,1442695041);h=Math.imul(h^(h>>>13),1274126177);return((h^(h>>>16))>>>0)/4294967296};
+  const cache=new Map();
+  function frame(t){
+    if(cache.has(t))return cache.get(t);
+    const f=new Float32Array(N*N),cx=14+3*t,cy=28+2*t;
+    for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+      const bx=x-2*t;let v=128+46*Math.sin(bx*.19+Math.sin(y*.11)*2)+34*Math.sin(y*.23+bx*.07)+(hash(bx,y,0)-.5)*26;
+      const dx=x-cx,dy=y-cy;if(dx*dx+dy*dy<18*18)v=200+40*Math.sin((dx+dy)*.7);
+      f[y*N+x]=Math.max(0,Math.min(255,v+(hash(x,y,t+1)-.5)*5));
+    }
+    cache.set(t,f);return f;
+  }
+  const ga=$('#mc-a').getContext('2d'),gb=$('#mc-b').getContext('2d'),gc=$('#mc-c').getContext('2d');
+  const off=document.createElement('canvas');off.width=off.height=N;const go=off.getContext('2d');
+  const put=(g,arr,fn)=>{const im=g.createImageData(N,N);for(let i=0;i<N*N;i++){const v=fn(arr[i]);im.data[i*4]=im.data[i*4+1]=im.data[i*4+2]=v;im.data[i*4+3]=255}g.putImageData(im,0,0)};
+  function run(){
+    const t=+ts.value,cur=frame(t),prev=frame(t-1);$('#mc-tv').textContent=t;
+    const plain=new Float32Array(N*N),mc=new Float32Array(N*N),vec=[];let sp=0,sm=0;
+    for(let i=0;i<N*N;i++){plain[i]=cur[i]-prev[i];sp+=Math.abs(plain[i])}
+    for(let by=0;by<N;by+=B)for(let bx=0;bx<N;bx+=B){
+      let best=Infinity,bdx=0,bdy=0;
+      for(let dy=-R;dy<=R;dy++)for(let dx=-R;dx<=R;dx++){
+        if(bx+dx<0||by+dy<0||bx+dx+B>N||by+dy+B>N)continue;
+        let s=(dx||dy)?.5:0;
+        for(let y=0;y<B&&s<best;y++)for(let x=0;x<B;x++)s+=Math.abs(cur[(by+y)*N+bx+x]-prev[(by+y+dy)*N+bx+x+dx]);
+        if(s<best){best=s;bdx=dx;bdy=dy}
+      }
+      for(let y=0;y<B;y++)for(let x=0;x<B;x++){const i=(by+y)*N+bx+x,d=cur[i]-prev[(by+y+bdy)*N+bx+x+bdx];mc[i]=d;sm+=Math.abs(d)}
+      vec.push([bx+B/2,by+B/2,bdx,bdy]);
+    }
+    put(go,cur,v=>v);ga.imageSmoothingEnabled=false;ga.drawImage(off,0,0,384,384);
+    if(vs.checked){
+      const col=getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()||'#C2185B';
+      ga.strokeStyle=ga.fillStyle=col;ga.lineWidth=2.5;
+      for(const [x,y,dx,dy] of vec){if(!dx&&!dy)continue;ga.beginPath();ga.moveTo((x+dx*3)*3,(y+dy*3)*3);ga.lineTo(x*3,y*3);ga.stroke();ga.beginPath();ga.arc(x*3,y*3,3.5,0,Math.PI*2);ga.fill()}
+    }
+    const amp=v=>Math.max(0,Math.min(255,128+v*2.5));put(gb,plain,amp);put(gc,mc,amp);
+    const a=sp/(N*N),b=sm/(N*N);
+    $('#mc-out').innerHTML=`Average change per pixel against the previous frame: ${a.toFixed(1)} grey levels. Against the motion-compensated guess: <b>${b.toFixed(1)}</b>. That is <i>${pct(1-b/a)} less</i> to encode, for the price of ${vec.length} small arrows.`;
+  }
+  ts.addEventListener('input',run);vs.addEventListener('change',run);run();
+});
+
+/* ---------- adaptive bitrate streaming ---------- */
+safe(()=>{
+  const LAD=[[235,'320 × 240'],[375,'384 × 288'],[560,'512 × 384'],[750,'512 × 384'],[1050,'640 × 480'],[1750,'720 × 480'],[2350,'1280 × 720'],[3000,'1280 × 720'],[4300,'1920 × 1080'],[5800,'1920 × 1080']];
+  const SEG=4,DT=.25,SPAN=90,cv=$('#abr-c'),bwS=$('#abr-bw'),wob=$('#abr-wob'),btn=$('#abr-run');
+  const S={t:0,buf:0,est:1,ri:0,left:0,el:0,stall:0,hist:[],run:!reduce,vis:false};
+  const bwNow=()=>{const b=+bwS.value;return Math.max(.05,wob.checked?b*(1+.35*Math.sin(S.t/7)+.2*Math.sin(S.t/2.3)):b)};
+  function nextSeg(){
+    let i=0;for(let k=0;k<LAD.length;k++)if(LAD[k][0]<=S.est*800)i=k;
+    i=Math.min(i,S.ri+2);if(S.buf<5)i=Math.min(i,Math.max(0,S.ri-1));
+    S.ri=i;S.left=LAD[i][0]*1000*SEG;S.el=0;
+  }
+  function tick(){
+    const bw=bwNow();
+    if(S.buf<30){S.left-=bw*1e6*DT;S.el+=DT;if(S.left<=0){S.est=.6*S.est+.4*(LAD[S.ri][0]*1000*SEG/S.el/1e6);S.buf+=SEG;nextSeg()}}
+    const st=S.buf<=0;if(st)S.stall+=DT;else S.buf=Math.max(0,S.buf-DT);
+    S.t+=DT;S.hist.push({bw,r:LAD[S.ri][0]/1000,st});if(S.hist.length>SPAN/DT)S.hist.shift();
+  }
+  function draw(){
+    const cs=getComputedStyle(document.documentElement),c=n=>cs.getPropertyValue(n).trim();
+    const dpr=window.devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;if(!w)return;
+    if(cv.width!==Math.round(w*dpr)){cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr)}
+    const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);
+    const L=38,T=8,Bm=20,n=SPAN/DT,X=i=>L+(i+n-S.hist.length)/(n-1)*(w-L-6),Y=v=>T+(1-Math.min(v,9)/9)*(h-T-Bm);
+    g.font='11px "IBM Plex Mono",monospace';g.fillStyle=c('--muted');g.strokeStyle=c('--line');g.lineWidth=1;g.textAlign='right';
+    for(const v of [0,2,4,6,8]){g.beginPath();g.moveTo(L,Y(v));g.lineTo(w-6,Y(v));g.stroke();g.fillText(v,L-6,Y(v)+4)}
+    g.textAlign='left';g.fillText('Mbit/s',L+4,T+10);g.textAlign='right';g.fillText('now',w-6,h-5);g.textAlign='left';g.fillText('90 s ago',L,h-5);
+    const H=S.hist;if(!H.length)return;
+    g.fillStyle=c('--amber-t');H.forEach((p,i)=>{if(p.st)g.fillRect(X(i),T,Math.max(1,(w-L-6)/n+1),h-T-Bm)});
+    g.beginPath();g.moveTo(X(0),Y(0));H.forEach((p,i)=>{g.lineTo(X(i),Y(p.r));if(i+1<H.length)g.lineTo(X(i+1),Y(p.r))});g.lineTo(X(H.length-1),Y(0));g.closePath();g.fillStyle=c('--accent-t');g.fill();
+    g.beginPath();H.forEach((p,i)=>{i?g.lineTo(X(i),Y(p.r)):g.moveTo(X(i),Y(p.r));if(i+1<H.length)g.lineTo(X(i+1),Y(p.r))});g.strokeStyle=c('--accent');g.lineWidth=2.2;g.stroke();
+    g.beginPath();H.forEach((p,i)=>i?g.lineTo(X(i),Y(p.bw)):g.moveTo(X(i),Y(p.bw)));g.strokeStyle=c('--teal');g.lineWidth=1.8;g.stroke();
+    $('#abr-bwv').textContent=(+bwS.value).toFixed(1)+' Mbit/s';
+    $('#abr-buf').innerHTML=`<div class="bar"><span>Video in reserve</span><span class="trk"><i style="width:${Math.min(100,S.buf/30*100)}%;transition:none"></i></span><span class="v">${S.buf.toFixed(0)} s</span></div>`;
+    $('#abr-out').innerHTML=`Fetching <b>${LAD[S.ri][1]}</b> at ${fmt(LAD[S.ri][0])} kbit/s, rung ${S.ri+1} of ${LAD.length}. `+(S.buf<=0?'<b>Stalled, waiting for a segment.</b>':'Playing.')+` Stalled for ${S.stall.toFixed(0)} s in total.`;
+  }
+  nextSeg();for(let i=0;i<SPAN/DT;i++)tick();S.stall=0;draw();
+  setInterval(()=>{if(S.run&&S.vis&&!document.hidden){tick();draw()}},80);
+  if('IntersectionObserver' in window)new IntersectionObserver(es=>{S.vis=es[0].isIntersecting}).observe(cv);else S.vis=true;
+  btn.textContent=S.run?'Pause':'Run';
+  btn.addEventListener('click',()=>{S.run=!S.run;btn.textContent=S.run?'Pause':'Run'});
+  bwS.addEventListener('input',draw);addEventListener('resize',debounce(draw,120));
+});
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1264 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Git &amp; GitHub | Ben Heine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,500;0,700;0,800;1,400&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&display=swap">
+<style>
+/* Layout: the page is a commit log. A branch rail runs down the left gutter; every section is a commit on it,
+   named by the real SHA-1 of its heading; parts are tags. Prose sits in a 40rem column, margin notes float in a
+   15rem column to its right, and figures span both. Below 1180px the notes fold into the text. */
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{
+  --bg:#F3F5F2; --fg:#1A1E1C; --muted:#57605A; --line:#D0D6CF; --panel:#FFFFFF; --chip:#E7EBE5; --rail:#C4CCC3;
+  --accent:#2152B0; --b2:#C2501A; --b3:#7A45B8; --b4:#1C7C57; --bad:#BC3328;
+  --accent-t:rgba(33,82,176,.12); --b2-t:rgba(194,80,26,.13); --bad-t:rgba(188,51,40,.12);
+  --f-body:"Literata",Georgia,"Times New Roman",serif;
+  --f-mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+  --gut:5.5rem; --rx:1.75rem; --nw:15rem; --ng:2.5rem;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#121514; --fg:#E3E7E3; --muted:#99A29C; --line:#2A302D; --panel:#191D1B; --chip:#232825; --rail:#38403B;
+    --accent:#7EA6F4; --b2:#F08A55; --b3:#B892F2; --b4:#4CC49E; --bad:#F06B5F;
+    --accent-t:rgba(126,166,244,.16); --b2-t:rgba(240,138,85,.16); --bad-t:rgba(240,107,95,.16);
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#121514; --fg:#E3E7E3; --muted:#99A29C; --line:#2A302D; --panel:#191D1B; --chip:#232825; --rail:#38403B;
+  --accent:#7EA6F4; --b2:#F08A55; --b3:#B892F2; --b4:#4CC49E; --bad:#F06B5F;
+  --accent-t:rgba(126,166,244,.16); --b2-t:rgba(240,138,85,.16); --bad-t:rgba(240,107,95,.16);
+  color-scheme:dark;
+}
+@media (max-width:1180px){:root{--gut:4.5rem;--rx:1.5rem}}
+@media (max-width:640px){:root{--gut:1.9rem;--rx:.55rem}}
+html{scroll-padding-top:1.5rem}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:1.125rem;line-height:1.68;-webkit-font-smoothing:antialiased;font-optical-sizing:auto}
+main{padding:0 max(16px,env(safe-area-inset-right,0px)) 5rem max(16px,env(safe-area-inset-left,0px))}
+p{margin:0 0 1.05em}
+strong{font-weight:600}
+a{color:var(--accent);text-underline-offset:.16em}
+code{font-family:var(--f-mono);font-size:.8em;background:var(--chip);padding:.12em .38em;border-radius:3px;overflow-wrap:anywhere}
+
+/* ---------- the column system ---------- */
+.wrap{position:relative;max-width:calc(var(--gut) + 40rem + var(--ng) + var(--nw));margin:0 auto;padding-left:var(--gut)}
+.wrap > :not(figure):not(.side):not(.wide):not(.pairs){max-width:40rem}
+
+/* ---------- hero ---------- */
+.hero{padding-top:clamp(2.5rem,7vw,5rem)}
+h1{font:800 clamp(4.4rem,17vw,9.5rem)/.82 var(--f-mono);letter-spacing:-.06em;margin:0 0 0 -.06em;white-space:nowrap}
+h1 .cur{display:inline-block;width:.42em;height:.62em;margin-left:.1em;background:var(--b2);vertical-align:-.02em;animation:blink 1.15s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.sub{font:500 clamp(1.05rem,2.6vw,1.45rem)/1.3 var(--f-mono);color:var(--accent);margin:clamp(1.1rem,3vw,1.9rem) 0 1.6rem;letter-spacing:-.01em}
+.dek{font-size:clamp(1.18rem,2.2vw,1.36rem);line-height:1.5;text-wrap:pretty}
+
+/* ---------- the rail ---------- */
+.railed{padding-top:.4rem}
+.railed::before,.railed::after{content:"";position:absolute;left:var(--rx);top:1.35rem;width:2px;margin-left:-1px;border-radius:1px}
+.railed::before{bottom:0;background:var(--rail)}
+.railed::after{height:var(--prog,0px);background:var(--accent);max-height:calc(100% - 1.35rem)}
+.railed h2,.railed h3,.log li{position:relative}
+.railed h3::before,.log li::before{content:"";position:absolute;z-index:1;left:calc(var(--rx) - var(--gut) - 7px);top:.5em;width:14px;height:14px;border-radius:50%;background:var(--bg);border:2px solid var(--rail);transition:background .2s,border-color .2s}
+.railed h2.part::before{content:"";position:absolute;z-index:1;left:calc(var(--rx) - var(--gut) - 9px);top:.32em;width:18px;height:18px;transform:rotate(45deg);background:var(--bg);border:2px solid var(--rail);border-radius:2px;transition:background .2s,border-color .2s}
+.railed .seen::before{background:var(--accent)!important;border-color:var(--accent)!important}
+.railed h3.here::before{box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--accent)}
+.railed h3.here::after{content:"HEAD";position:absolute;left:calc(var(--rx) - var(--gut) + 15px);top:.62em;font:700 .6rem/1 var(--f-mono);letter-spacing:.02em;color:var(--panel);background:var(--accent);padding:.3em .38em;border-radius:2px}
+@media (max-width:640px){.railed h3.here::after{display:none}.railed h3::before,.log li::before{width:12px;height:12px;left:calc(var(--rx) - var(--gut) - 6px)}.railed h2.part::before{width:14px;height:14px;left:calc(var(--rx) - var(--gut) - 7px)}}
+
+/* hero log = table of contents */
+.log{list-style:none;margin:0 0 3rem;padding:0;font:.82rem/1.5 var(--f-mono)}
+.log li{padding:.28rem 0}
+.log li::before{top:.42rem;width:12px;height:12px;left:calc(var(--rx) - var(--gut) - 6px)}
+.log li.t::before{transform:rotate(45deg);border-radius:2px}
+.log a{display:flex;gap:.9em;color:var(--fg);text-decoration:none;min-width:0}
+.log a:hover .m{text-decoration:underline;text-decoration-color:var(--accent);text-underline-offset:.2em}
+.log .s{color:var(--b2);flex:none}
+.log .d{color:var(--accent);flex:none}
+.log li.t{padding-top:.9rem}
+.log li.t a{font-weight:700}
+.log li:first-child{padding-top:.28rem}
+.log .m{min-width:0;overflow-wrap:anywhere}
+.logcap{font:italic .95rem/1.5 var(--f-body);color:var(--muted);margin:0 0 .9rem}
+
+/* ---------- headings ---------- */
+h2.part{font:800 clamp(2.1rem,6vw,3.3rem)/1 var(--f-mono);letter-spacing:-.045em;margin:5.5rem 0 .4rem;scroll-margin-top:1.5rem}
+h2.part + .partdek{font:italic 1.12rem/1.5 var(--f-body);color:var(--muted);margin:0 0 2.2rem}
+h3{font:700 1.28rem/1.3 var(--f-mono);letter-spacing:-.025em;margin:3.4rem 0 1rem;text-wrap:balance;scroll-margin-top:1.5rem}
+h3 .sha{display:block;font:500 .74rem/1 var(--f-mono);color:var(--b2);letter-spacing:0;margin-bottom:.55rem}
+
+/* ---------- margin notes ---------- */
+.side{float:right;clear:right;width:var(--nw);margin:.35rem 0 1.2rem;padding-top:.55rem;border-top:1px solid var(--line);font:.86rem/1.5 var(--f-body);color:var(--muted)}
+.side b{display:block;font:700 .78rem/1.4 var(--f-mono);color:var(--fg);margin-bottom:.15rem}
+.side p{margin:0 0 .5em}
+@media (max-width:1180px){
+  .wrap{max-width:calc(var(--gut) + 52rem)}
+  .side{float:none;width:auto;max-width:40rem;margin:0 0 1.2rem;padding:.1rem 0 .1rem 1rem;border-top:0;border-left:2px solid var(--line)}
+}
+
+/* ---------- figures ---------- */
+figure.fig{clear:both;margin:2rem 0 2.6rem;padding:clamp(12px,2.2vw,22px);background:var(--panel);border:1px solid var(--line);border-radius:3px}
+canvas{display:block;width:100%;max-width:100%}
+figcaption{margin-top:14px;font:.92rem/1.5 var(--f-body);color:var(--muted);max-width:44rem}
+.controls{display:flex;flex-wrap:wrap;gap:10px 12px;margin-top:16px;align-items:center}
+.controls + .controls{margin-top:10px}
+.lab{font:italic .92rem var(--f-body);color:var(--muted);min-width:5.4em}
+.seg{display:inline-flex;flex-wrap:wrap;gap:2px;border-bottom:1px solid var(--line)}
+.seg button{font:500 .78rem var(--f-mono);padding:.45em .7em .5em;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;background:transparent;color:var(--muted);cursor:pointer;border-radius:3px 3px 0 0}
+.seg button:hover:not(:disabled){color:var(--fg);background:var(--chip)}
+.seg button[aria-pressed="true"]{color:var(--fg);border-bottom-color:var(--accent);background:var(--accent-t)}
+.seg button:disabled{cursor:default;opacity:.6}
+.btn{font:500 .78rem var(--f-mono);padding:.55em .9em;border-radius:3px;border:1px solid var(--fg);background:var(--fg);color:var(--bg);cursor:pointer}
+.btn.cmd::before{content:"$ ";opacity:.55}
+.btn.ghost{background:transparent;color:var(--fg);border-color:var(--line)}
+.btn:hover:not(:disabled){filter:brightness(1.12)}
+.btn.ghost:hover:not(:disabled){background:var(--chip);filter:none}
+.btn:active:not(:disabled){transform:translateY(1px)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+button:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.read{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:12px;font:.78rem/1.55 var(--f-mono);color:var(--muted)}
+.read b{color:var(--fg);font-weight:500}
+.read.prose{display:block;font:1rem/1.55 var(--f-body);color:var(--fg)}
+.read.prose code{font-size:.8em}
+.term{margin:14px 0 0;padding:12px 14px;background:var(--chip);border-radius:3px;font:.76rem/1.6 var(--f-mono);color:var(--fg);white-space:pre-wrap;word-break:break-word;min-height:6.6em}
+.term .p{color:var(--muted)}
+.term .ok{color:var(--b4)}
+.term .warn{color:var(--b2)}
+.term .err{color:var(--bad)}
+.term .dim{color:var(--muted);font-style:italic}
+textarea{display:block;width:100%;min-height:5.2em;resize:vertical;padding:10px 12px;font:.92rem/1.5 var(--f-mono);color:var(--fg);background:var(--chip);border:1px solid var(--line);border-radius:3px}
+.hashout{font:500 clamp(.72rem,2.4vw,1rem)/1.4 var(--f-mono);word-break:break-all;margin:14px 0 12px;color:var(--muted)}
+.hashout b{color:var(--b2);font-weight:700}
+.hashout span{color:var(--fg)}
+.files{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.files + .files{margin-top:14px}
+.files.one{grid-template-columns:1fr}
+@media (max-width:640px){.files{grid-template-columns:1fr}}
+.fh{font:italic .88rem var(--f-body);color:var(--muted);margin-bottom:6px;display:block}
+pre.file{margin:0;padding:8px 0;font:.78rem/1.65 var(--f-mono);background:var(--chip);border-radius:3px;overflow-x:auto}
+pre.file span{display:block;padding:0 12px;white-space:pre;min-height:1.65em}
+pre.file .l-a{background:var(--accent-t);color:var(--accent)}
+pre.file .l-b{background:var(--b2-t);color:var(--b2)}
+pre.file .l-x{background:var(--bad-t);color:var(--bad)}
+pre.file .l-s{background:color-mix(in srgb,var(--b3) 14%,transparent);color:var(--b3)}
+pre.code{margin:1.4rem 0 1.6rem;padding:14px 16px;background:var(--chip);border-left:3px solid var(--rail);border-radius:0 3px 3px 0;font:.78rem/1.7 var(--f-mono);overflow-x:auto}
+pre.code .c{color:var(--muted)}
+pre.code .h{color:var(--b2)}
+pre.code .k{color:var(--accent)}
+
+/* pull request mock */
+.pr-wrap{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start;margin-top:16px}
+@media (max-width:640px){.pr-wrap{grid-template-columns:1fr}}
+.pr{border:1px solid var(--line);border-radius:6px;padding:14px 16px;font:.82rem/1.5 var(--f-mono);min-height:12.5rem}
+.pr-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font:600 1.05rem/1.3 var(--f-body)}
+.pr-top .num{font:400 .9rem var(--f-body);color:var(--muted)}
+.pr-state{font:500 .72rem var(--f-mono);padding:.25em .7em;border-radius:99px;color:var(--panel);background:var(--b4)}
+.pr-state.merged{background:var(--b3)}
+.pr-sub{color:var(--muted);margin:6px 0 12px;font-size:.76rem}
+.pr ul{list-style:none;margin:0 0 14px;padding:0;border-top:1px solid var(--line)}
+.pr li{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:.76rem}
+.st{flex:none;width:12px;height:12px;border-radius:50%;border:2px solid var(--muted)}
+.st.ok{background:var(--b4);border-color:var(--b4)}
+.st.run{border-color:var(--b2);border-right-color:transparent;animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.pr-empty{color:var(--muted);display:flex;align-items:center;justify-content:center;text-align:center;min-height:10rem;padding:0 1rem;font-size:.78rem}
+.pr-cmd{font:500 .78rem var(--f-mono);background:var(--chip);border-radius:3px;padding:8px 12px;margin-bottom:10px;white-space:pre-wrap;word-break:break-word}
+.pr-text{font-size:1rem;line-height:1.55}
+.pr-steps{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+
+/* git vs github: a two-column ledger */
+.pairs{clear:both;margin:1.6rem 0 2.2rem;border-top:2px solid var(--fg)}
+.pairs .hd,.pairs .row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 2rem}
+.pairs .hd{font:700 .9rem var(--f-mono);padding:.6rem 0;border-bottom:1px solid var(--line)}
+.pairs .hd span:first-child{color:var(--accent)}
+.pairs .hd span:last-child{color:var(--b2)}
+.pairs .row{padding:.75rem 0;border-bottom:1px solid var(--line);font-size:1rem;line-height:1.5}
+.pairs .row > *{min-width:0}
+@media (max-width:640px){.pairs .row{grid-template-columns:1fr;gap:.4rem}.pairs .row > div + div{padding-left:.9rem;border-left:2px solid var(--b2-t)}.pairs .hd{display:none}.pairs .row > div::before{display:block;font:700 .74rem var(--f-mono);color:var(--accent)}.pairs .row > div:first-child::before{content:"Git"}.pairs .row > div + div::before{content:"GitHub";color:var(--b2)}}
+
+/* cheat sheet */
+.cmds{margin:1.4rem 0 2rem;display:grid;grid-template-columns:minmax(0,15rem) minmax(0,1fr)}
+.cmds dt,.cmds dd{margin:0;padding:.5rem 0;border-bottom:1px solid var(--line);font-size:.98rem;line-height:1.45}
+.cmds dt{font:500 .78rem/1.85 var(--f-mono);color:var(--accent);padding-right:1rem}
+.cmds dt.grp,.cmds dd.grp{border-bottom:2px solid var(--fg);padding-top:1.4rem;font:700 .86rem var(--f-mono);color:var(--fg)}
+@media (max-width:520px){.cmds{grid-template-columns:1fr}.cmds dt{border-bottom:0;padding-bottom:0}.cmds dd.grp{display:none}}
+
+/* history, formatted like git log --date=format:%Y */
+.timeline{list-style:none;padding:0;margin:1.4rem 0 2rem}
+.timeline li{display:grid;grid-template-columns:3.6rem 1fr;gap:1rem;padding:.55rem 0;border-bottom:1px solid var(--line);font-size:1rem;line-height:1.5}
+.timeline li > *{min-width:0}
+.timeline time{font:700 .82rem/1.9 var(--f-mono);color:var(--accent)}
+.timeline li.hub time{color:var(--b2)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 18px;font:.8rem var(--f-mono);color:var(--muted);margin-bottom:.4rem}
+.legend i{display:inline-block;width:.7em;height:.7em;border-radius:50%;margin-right:.45em;vertical-align:-.02em}
+
+footer{clear:both;margin-top:4rem;padding-top:1rem;border-top:1px solid var(--line);font:.86rem/1.6 var(--f-body);color:var(--muted)}
+@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+
+/* reflog figure */
+.rlgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:14px;margin-top:14px;align-items:start}
+@media (max-width:720px){.rlgrid{grid-template-columns:1fr}}
+.rlgrid > *{min-width:0}
+.rlgrid .term{margin:0;min-height:7.4em}
+.rlbox{background:var(--chip);border-radius:3px;padding:10px 12px}
+.rlbox .hd{font:500 .72rem var(--f-mono);color:var(--muted);margin-bottom:6px}
+.rlbox .hd b{color:var(--fg);font-weight:500}
+ol.rlog{list-style:none;margin:0;padding:0;font:.74rem/1.5 var(--f-mono)}
+ol.rlog button{display:block;width:100%;text-align:left;font:inherit;color:var(--fg);background:transparent;border:0;border-radius:3px;padding:.22em .4em;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ol.rlog button:hover,ol.rlog button:focus-visible{background:var(--accent-t)}
+ol.rlog .h{color:var(--b2)}
+ol.rlog .r{color:var(--muted)}
+ol.rlog em{font-style:normal;color:var(--panel);background:var(--b2);border-radius:2px;padding:0 .35em;margin-left:.5em;font-size:.92em}
+ol.rlog .more{color:var(--muted);padding:.2em .4em}
+</style>
+<link rel="icon" type="image/png" href="../favicon.png">
+<style>
+.bheine-site-nav{display:flex;align-items:center;gap:.65rem;padding:.55rem 1.25rem;font:500 13px/1.2 system-ui,-apple-system,"Segoe UI",sans-serif;border-bottom:1px solid rgba(128,128,128,.22);position:relative;z-index:50}
+.bheine-site-nav a{color:inherit;text-decoration:none;opacity:.78;transition:opacity .15s}
+.bheine-site-nav a:hover,.bheine-site-nav a:focus-visible{opacity:1;text-decoration:underline;text-underline-offset:3px}
+.bheine-site-nav span{opacity:.4}
+</style>
+</head>
+<body>
+<nav class="bheine-site-nav" aria-label="Site navigation"><a href="/">← bheine.net</a><span aria-hidden="true">·</span><a href="../blog.html">All posts</a></nav>
+<main>
+
+<header class="wrap hero">
+  <h1 aria-label="Git">git<span class="cur" aria-hidden="true"></span></h1>
+  <p class="sub">and GitHub, from the inside out</p>
+  <p class="dek">Git is a program that remembers every version of a project and lets many people change it at once without overwriting each other. GitHub is the website where most of those projects meet. This page builds Git up from its smallest idea, a saved snapshot, to a team merging work from different continents.</p>
+  <p class="logcap" style="margin-top:2.4rem">The contents, as <code>git log --reverse --oneline</code> would print them. The hashes are real: each is the SHA-1 of its heading.</p>
+</header>
+
+<article class="wrap railed" id="article">
+<ol class="log" id="toc" aria-label="Contents"></ol>
+
+<p>Every piece of software you use was written by people changing text files, often thousands of people and often the same files at the same time. Keeping track of who changed what, when and why, and stitching all those changes back together without losing any, is the job of a <em>version control system</em>. Today that almost always means Git, and most Git projects live on GitHub.</p>
+<p>Think of the save points in a video game. You can go back to any of them, and with Git you can also split off a second timeline, play on in both, and later combine them. Git's reputation for confusion comes mostly from its commands, which are named after what they do inside rather than what you want. Once you can see the inside, they stop being magic words. So we'll start with the simplest idea and add one moving part at a time.</p>
+
+<h2 class="part" id="snapshots">Snapshots</h2>
+<p class="partdek">What Git saves, and the two-step way you ask it to.</p>
+
+<h3 id="s-copies"><span class="sha" data-sha></span>report_<wbr>final_<wbr>v2_<wbr>REALLY_<wbr>final.doc</h3>
+<aside class="side"><b>1972 → 2000</b>SCCS (Bell Labs, 1972) and RCS (1982) tracked single files. CVS (1986) and Subversion (2000) added a central server.</aside>
+<p>Everyone invents version control by accident. You copy a file before changing it, add a date or "v2" to the name, and soon you have a folder of near-identical copies and no idea which one has the fix you made on Tuesday. Programmers had the same problem in the 1970s, with an extra twist: several people were editing the same files.</p>
+<p>The first tools tracked one file at a time, and only one person could lock a file for editing. Later ones put the history on a central server that everyone checked files out of and back into. They worked, but nearly every operation went over the network, and branching off to try something risky was slow and painful enough that people avoided it.</p>
+<p>Git, written in 2005, removed the need for a central server and made two things cheap: saving a version, and branching off. Almost everything else on this page follows from those two choices.</p>
+
+<h3 id="s-snapshot"><span class="sha" data-sha></span>A commit is a snapshot</h3>
+<p>The unit of work in Git is the <em>commit</em>. A commit is a snapshot of every file in the project at one moment, plus a short record of who made it, when, and why. Each commit also remembers the commit that came before it, its <em>parent</em>. Follow those parent links backward and you have the project's entire history.</p>
+<p>"Snapshot" is meant literally. Many older tools stored a chain of changes from one version to the next, called <em>diffs</em>. Git records the complete state every time. That sounds wasteful, but part two shows the trick that makes saving an unchanged file a second time cost nothing.</p>
+
+<h3 id="s-areas"><span class="sha" data-sha></span>Three places a file can be</h3>
+<p>Making a commit takes two steps, and this is the first thing that trips people up. Your files live in three places at once.</p>
+<p>The <strong>working tree</strong> is the ordinary folder on your disk, the files you open and edit. The <strong>staging area</strong>, also called the index, is the next commit, assembled piece by piece. The <strong>repository</strong> is the hidden <code>.git</code> folder, where finished commits are kept for good.</p>
+<p>Think of packing a parcel. Your desk is the working tree, covered in things in various states. The open box is the staging area: you choose what goes in, and you can take things out again. <code>git commit</code> seals the box, labels it and puts it on a shelf, where it stays. <code>git add</code> is the step of putting something in the box.</p>
+<p>The middle step exists so you can choose. If you fixed a bug and also left a half-finished experiment in another file, you stage only the fix. Try it:</p>
+<figure class="fig" id="fig-areas">
+  <canvas data-fig="areas" aria-label="Three columns showing the version of each file in the working tree, the staging area and the last commit"></canvas>
+  <div class="controls">
+    <span class="lab">File</span>
+    <div class="seg" id="ar-file"><button data-v="0" aria-pressed="false">README.md</button><button data-v="1" aria-pressed="true">app.js</button><button data-v="2" aria-pressed="false">style.css</button></div>
+  </div>
+  <div class="controls">
+    <button class="btn ghost" id="ar-edit">Edit app.js</button>
+    <button class="btn cmd" id="ar-add">git add app.js</button>
+    <button class="btn cmd" id="ar-commit">git commit</button>
+    <button class="btn ghost" id="ar-restore">git restore app.js</button>
+    <button class="btn ghost" id="ar-reset">Start over</button>
+  </div>
+  <pre class="term" id="ar-term" aria-live="polite"></pre>
+  <figcaption>Each card shows which version of a file sits in each place. An orange outline means the working tree differs from the staging area, and a blue one means the staging area differs from the last commit. The terminal shows what <code>git status</code> would print. <code>git restore</code> throws away your unstaged edits to the selected file.</figcaption>
+</figure>
+<p><code>git status</code> is the command you'll type more than any other. It compares the three places, the working tree against the staging area and the staging area against the last commit, and reports the differences. That's all "modified", "staged" and "nothing to commit" ever mean. <code>git diff</code> shows the first comparison line by line, and <code>git diff --staged</code> shows the second.</p>
+<p>Staging works on pieces of files too. <code>git add -p</code> walks through each changed region of a file and asks whether to stage it, so one file can contribute part of its changes to a commit.</p>
+
+<h2 class="part" id="objects">Objects</h2>
+<p class="partdek">How Git stores snapshots without storing everything twice.</p>
+
+<h3 id="s-hash"><span class="sha" data-sha></span>A name made from the contents</h3>
+<aside class="side"><b>SHA-1 · 1995</b>Designed by the NSA and published by NIST. Git adopted it in 2005 as a fast way to name and check data, not mainly for security.</aside>
+<p>Open the <code>.git</code> folder and you won't find copies of your files with dates in their names. You'll find a directory called <code>objects</code> full of files with names like <code>95d09f2b10159347eece71399a7e2e907ea3df4f</code>. That name is a <em>hash</em>.</p>
+<p>A hash function takes any amount of data and boils it down to a fixed-size number. Git's is 160 bits, written as 40 hexadecimal digits. The same input always gives the same number. A different input, even by one letter, gives a completely different one, and there's no practical way to work backward from the number to the input. It works like a fingerprint: tiny, and unique to one thing.</p>
+<p>Git names everything it stores by the hash of its contents. Type in the box below. This is the exact calculation Git runs when you add a file:</p>
+<figure class="fig" id="fig-hash">
+  <label class="fh" for="hash-in">File contents</label>
+  <textarea id="hash-in" spellcheck="false">hello world</textarea>
+  <div class="hashout" id="hash-out"></div>
+  <canvas data-fig="hash" aria-label="The 160 bits of the hash drawn as a grid of squares"></canvas>
+  <div class="read" id="hash-read"></div>
+  <figcaption>Git hashes the word <code>blob</code>, the length in bytes, a zero byte, and then the contents. The result matches what <code>printf 'hello world' | git hash-object --stdin</code> prints. Each hex digit is drawn above its four bits, 160 in all. Squares outlined in blue flipped with your last edit; change a single character and about half of them flip. The first seven digits, bracketed, are the short hash you see in <code>git log</code>.</figcaption>
+</figure>
+<p>Naming things by their contents has three consequences, and they shape all of Git. Identical files get identical names, so each is stored only once. Corruption is detectable, because damaged contents no longer match their name. And history can't be quietly altered, because changing anything changes its name, as the next figure shows.</p>
+<p>The guarantee depends on nobody being able to make two different inputs with the same hash. In 2017 researchers at Google and CWI Amsterdam did exactly that for SHA-1, after about nine quintillion (9×10¹⁸) computations. Git responded by switching to a hardened SHA-1 that detects inputs built for that kind of attack, and newer versions can create repositories that use SHA-256 instead.</p>
+
+<h3 id="s-objects"><span class="sha" data-sha></span>Blobs, trees and commits</h3>
+<p>Git stores three main kinds of object, each named by its hash. A <strong>blob</strong> is the contents of one file, with no name attached. A <strong>tree</strong> is a directory listing: file names, and the hash of the blob or smaller tree each name refers to. A <strong>commit</strong> holds the hash of one tree, the project's top folder, plus the hash of its parent commit, the author and the message. You can print any of them:</p>
+<pre class="code"><span class="c">$</span> git cat-file -p HEAD
+<span class="k">tree</span>      <span class="h">9c3e1b0</span>…   <span class="c"># the top folder</span>
+<span class="k">parent</span>    <span class="h">a3f9e21</span>…   <span class="c"># the commit before</span>
+<span class="k">author</span>    Ada Lovelace &lt;ada@example.com&gt; 1730540000 +0000
+<span class="k">committer</span> Ada Lovelace &lt;ada@example.com&gt; 1730540000 +0000
+
+Fix login bug</pre>
+<p>Here are four commits of a tiny project with a README and two files in a <code>src</code> folder. Step through them:</p>
+<figure class="fig" id="fig-objects">
+  <canvas data-fig="objects" aria-label="Commits, trees and blobs for four commits, with arrows showing which objects each one refers to"></canvas>
+  <div class="controls">
+    <span class="lab">Show up to</span>
+    <div class="seg" id="obj-k"><button data-v="0" aria-pressed="false">C1</button><button data-v="1" aria-pressed="true">C2</button><button data-v="2" aria-pressed="false">C3</button><button data-v="3" aria-pressed="false">C4</button></div>
+  </div>
+  <div class="read prose" id="obj-read"></div>
+  <figcaption>Each row is one commit, and each column holds one kind of object. Blue objects are new in the selected commit. Orange outlines mark older objects that the new commit reuses instead of storing again. Every arrow is a hash: an object points to another by containing its name.</figcaption>
+</figure>
+<p>C2 changed one file, so Git stored one new blob. But the <code>src</code> listing now contains a different hash for <code>app.js</code>, which makes it a different tree, and the top folder now lists a different hash for <code>src</code>, so it's a new tree too. A change ripples straight up to the top and nowhere else.</p>
+<p>C4 is the neat one. <code>app.js</code> went back to its old contents, which have the old hash, which Git already has. The <code>src</code> tree then comes out byte-for-byte identical to C1's, so that's reused too.</p>
+<p>The same ripple makes history tamper-evident. A commit contains its tree's hash and its parent's hash. Change one byte in one file from a year ago and that blob's hash changes, then its tree's, then that commit's, then every commit after it. The hash of the latest commit is effectively a fingerprint of the entire history.</p>
+<p>Storage is squeezed further underneath. Every object is compressed with zlib, and as a repository grows Git packs objects into a single file and stores similar ones as differences from each other. That's a storage detail. The model you work with is always complete snapshots.</p>
+
+<h2 class="part" id="branches">Branches</h2>
+<p class="partdek">Labels on the graph, and what happens when two lines of work meet.</p>
+
+<h3 id="s-branch"><span class="sha" data-sha></span>A branch is a sticky note</h3>
+<aside class="side"><b>41 bytes</b>A branch file holds 40 hex digits and a newline. Older systems made a branch by copying the project into another directory.</aside>
+<p>In Git, a branch is a tiny file containing one commit hash, and nothing else. <code>main</code> is a note saying "the latest commit on main is 3f2a1c9". When you commit, Git makes the new commit and moves the note forward to it, like a bookmark that moves itself to the last page you wrote.</p>
+<p>There's one more note, called <code>HEAD</code>, and it says which branch you're on. Committing moves whichever branch HEAD points at, and the others stay where they are. Try making a branch, switching to it, committing on both, and merging one into the other:</p>
+<figure class="fig" id="fig-branch">
+  <canvas data-fig="branch" aria-label="A commit graph with branch labels"></canvas>
+  <div class="controls">
+    <button class="btn cmd" id="br-commit">git commit</button>
+    <button class="btn cmd" id="br-branch">git branch feature</button>
+    <button class="btn ghost" id="br-reset">Start over</button>
+  </div>
+  <div class="controls"><span class="lab">git switch</span><div class="seg" id="br-switch"></div></div>
+  <div class="controls"><span class="lab">git merge</span><div class="seg" id="br-merge"></div></div>
+  <pre class="term" id="br-term" aria-live="polite"></pre>
+  <figcaption>Each dot is a commit, linked to its parent. The labels are branches, and the filled one is HEAD, the branch you're on. <code>git branch</code> creates a label but doesn't move you to it. <code>git merge</code> brings the other branch's commits into the one you're on.</figcaption>
+</figure>
+<p>Because branches are this cheap, people make one for every small task and delete it once it's merged. Deleting a branch deletes only the label. The commits stay, reachable from wherever they were merged.</p>
+<p>Merging comes in two kinds. If the branch you're merging in simply continues from where yours stops, Git slides your label forward to its tip. That's a <em>fast-forward</em>, and no new commit is needed. If both branches have moved on since they split, Git finds the commit where they split, the <em>merge base</em>, combines both sets of changes, and records the result as a <em>merge commit</em> with two parents.</p>
+<p>Two bits of notation come up constantly. <code>HEAD~1</code> means "one parent back from where I am", and <code>HEAD~3</code> means three. And if you switch to a commit instead of a branch, say to look at an old version, HEAD points straight at that commit. Git calls this a <em>detached HEAD</em>. Nothing is wrong, but new commits made there have no branch label to keep them, so make a branch first if you want to keep them.</p>
+
+<h3 id="s-conflict"><span class="sha" data-sha></span>Merge conflicts</h3>
+<p>Combining two lines of work is a three-way comparison. Git looks at the merge base and at each side. For each part of a file: if only one side changed it, take that change. If neither did, keep it. If both made the same change, take it once. If both changed it differently, Git has no way to know which you want, so it stops and asks. That's a <em>conflict</em>.</p>
+<figure class="fig" id="fig-conflict">
+  <div class="controls" style="margin-top:0">
+    <span class="lab">feature edits</span>
+    <div class="seg" id="cf-scn"><button data-v="diff" aria-pressed="true">a different line</button><button data-v="twin" aria-pressed="false">the same line, identically</button><button data-v="same" aria-pressed="false">the same line, differently</button></div>
+  </div>
+  <div class="files" style="margin-top:16px">
+    <div><div class="fh">Base, where they split</div><pre class="file" id="cf-base"></pre></div>
+    <div><div class="fh">main (ours)</div><pre class="file" id="cf-ours"></pre></div>
+    <div><div class="fh">feature (theirs)</div><pre class="file" id="cf-theirs"></pre></div>
+  </div>
+  <div class="files one">
+    <div><div class="fh">pancakes.txt after <code>git merge feature</code></div><pre class="file" id="cf-result"></pre></div>
+  </div>
+  <div class="controls" id="cf-res-wrap">
+    <span class="lab">Resolve</span>
+    <div class="seg" id="cf-res"><button data-v="none" aria-pressed="true">not yet</button><button data-v="ours" aria-pressed="false">keep ours</button><button data-v="theirs" aria-pressed="false">keep theirs</button><button data-v="both" aria-pressed="false">keep both</button></div>
+  </div>
+  <div class="read prose" id="cf-read"></div>
+  <figcaption>The base is the file as it was when the branches split. Changes from main are blue, changes from feature are orange, and a change both sides made is purple. When both sides edit the same line differently, Git writes both versions into the file between conflict markers and waits for a person to decide.</figcaption>
+</figure>
+<p>A conflict isn't an error, and nothing is broken. Git has done all the merging it safely can and marked the few lines where it needs a decision. You edit the file to say what you actually want, delete the markers, <code>git add</code> the file and commit. If you'd rather back out, <code>git merge --abort</code> puts everything back as it was.</p>
+<p>Git compares lines, not meaning. If one branch renames a function and the other adds a new call to the old name, the merge is clean and the program is broken. That's one reason teams run tests on every merge, as part four shows.</p>
+
+<h3 id="s-rebase"><span class="sha" data-sha></span>Merge, rebase or squash</h3>
+<p>There's a second way to bring a branch up to date. Instead of tying the two lines together with a merge commit, <code>git rebase</code> takes the commits on your branch and replays them one at a time on top of the other branch, as if you had started your work later. A third option, the <em>squash</em>, folds the whole branch into one new commit.</p>
+<figure class="fig" id="fig-rebase">
+  <canvas data-fig="rebase" aria-label="Commit graph before and after a merge, a rebase or a squash"></canvas>
+  <div class="controls"><div class="seg" id="rb-mode"><button data-v="before" aria-pressed="true">before</button><button data-v="merge" aria-pressed="false">merge</button><button data-v="rebase" aria-pressed="false">rebase</button><button data-v="squash" aria-pressed="false">squash</button></div></div>
+  <div class="read prose" id="rb-read"></div>
+  <figcaption>feature split off from main at B, and main has since gained C and D. Merging adds a commit M with two parents. Rebasing makes new commits E′ and F′, with the same changes as E and F but a different parent. Squashing makes a single commit S on main holding all of the branch's changes. Commits left behind are drawn dashed. Git deletes them eventually, once nothing refers to them.</figcaption>
+</figure>
+<p>Rebasing gives a straight, readable history. But look at the hashes: E′ is not E. A commit contains its parent's hash, so a commit with a new parent is a new commit. That leads to the one rule of rebasing: don't rebase commits that other people already have. If they've built on E and you replace it with E′, your history and theirs no longer agree about what happened.</p>
+<p><code>git rebase -i</code>, the interactive version, also lets you reorder, reword, combine or drop commits as they're replayed. It's how people tidy a messy branch into a few clear commits before sharing it.</p>
+
+<h2 class="part" id="remotes">Remotes</h2>
+<p class="partdek">Many complete copies, and the meeting place in the middle.</p>
+
+<h3 id="s-remote"><span class="sha" data-sha></span>Every copy is the whole thing</h3>
+<p>With Subversion, the history lived on a server and your computer held a copy of one version. With Git, <code>git clone</code> copies the entire repository: every commit and every branch, back to the first day. Your laptop doesn't need the server to look at history, commit, branch or merge. You only need the network to swap commits with someone else.</p>
+<p>The other copies are called <em>remotes</em>, and by convention the one you cloned from is called <code>origin</code>. Git remembers where origin's branches were the last time you talked to it, in labels like <code>origin/main</code>. These are a cached memory, like the last weather forecast you read. They don't update by themselves.</p>
+<p>Three commands move commits between copies. <code>git fetch</code> downloads new commits and updates origin/main, but leaves your own branches alone. <code>git pull</code> is a fetch followed by a merge, or a rebase if you ask for one. <code>git push</code> uploads your commits and moves the remote's branch forward, but only if that's a fast-forward. If someone else pushed first, the remote refuses, so you can never silently overwrite their work.</p>
+<figure class="fig" id="fig-remote">
+  <canvas data-fig="remote" aria-label="Three copies of a repository: your laptop, GitHub, and a teammate's laptop"></canvas>
+  <div class="controls">
+    <span class="lab">You</span>
+    <button class="btn cmd" data-rm="you:commit">git commit</button>
+    <button class="btn cmd" data-rm="you:fetch">git fetch</button>
+    <button class="btn cmd" data-rm="you:pull">git pull</button>
+    <button class="btn cmd" data-rm="you:rebase">git pull --rebase</button>
+    <button class="btn cmd" data-rm="you:push">git push</button>
+  </div>
+  <div class="controls">
+    <span class="lab">Teammate</span>
+    <button class="btn cmd" data-rm="mate:commit">git commit</button>
+    <button class="btn cmd" data-rm="mate:pull">git pull</button>
+    <button class="btn cmd" data-rm="mate:push">git push</button>
+    <button class="btn ghost" id="rm-reset">Start over</button>
+  </div>
+  <pre class="term" id="rm-term" aria-live="polite"></pre>
+  <figcaption>Three copies of one repository. Blue commits are yours and orange ones are your teammate's. A commit that exists in several copies lines up vertically, because it's the same commit with the same hash. The dashed origin/main label is each laptop's memory of where GitHub's main was at its last fetch, and dashed circles are commits that a rebase replaced.</figcaption>
+</figure>
+<p>Commit on both laptops, then push from both. The second push is rejected. Pull first and Git combines the two lines of work on that laptop, and then the push goes through. That's the everyday rhythm of working with other people: pull, work, commit, pull, push.</p>
+<p>Try the same with <code>git pull --rebase</code>. Instead of a merge commit, your unpushed commits are replayed on top of what came down, and the shared history stays a straight line. That's safe here, because the commits being rewritten are ones nobody else has yet. Recent versions of Git ask you to pick one of these behaviours the first time a pull needs it, with <code>git config pull.rebase false</code> for merging or <code>true</code> for rebasing.</p>
+
+<h3 id="s-github"><span class="sha" data-sha></span>Where the copies meet</h3>
+<aside class="side"><b>GitHub · 2008</b>Launched in April 2008 by Tom Preston-Werner, Chris Wanstrath and PJ Hyett. Microsoft bought it in 2018.</aside>
+<p>Git itself doesn't care which copy is the real one. Any two repositories can swap commits, over SSH, over HTTPS, or even as patches sent by email, which is still how much of the Linux kernel is developed. In practice, though, a team wants one agreed meeting point that's always online, backed up, and controls who can push.</p>
+<p>That's what GitHub started as: hosting for Git repositories, with web pages for browsing the code. What made it grow was what it built around that, starting with the <em>fork</em> and the <em>pull request</em>.</p>
+<p>A fork is a clone made on GitHub's servers: your own copy of someone else's repository, under your account, which you're allowed to push to. A pull request is a proposal: "here's a branch, please merge it into yours." It isn't a Git feature at all. It's a GitHub page wrapped around the comparison of two branches, with discussion, review and automated checks attached. On a team that shares one repository, the branch lives there; for an outside contributor, it lives in their fork. Here's the life of one:</p>
+<figure class="fig" id="fig-pr">
+  <div class="controls" style="margin-top:0"><div class="seg" id="pr-step"><button data-v="0" aria-pressed="true">1 branch</button><button data-v="1" aria-pressed="false">2 push</button><button data-v="2" aria-pressed="false">3 open</button><button data-v="3" aria-pressed="false">4 checks</button><button data-v="4" aria-pressed="false">5 review</button><button data-v="5" aria-pressed="false">6 merge</button></div></div>
+  <div class="pr-wrap">
+    <div><div class="pr-cmd" id="pr-cmd"></div><div class="pr-text" id="pr-text"></div></div>
+    <div class="pr" id="pr-card" aria-live="polite"></div>
+  </div>
+  <div class="controls"><button class="btn ghost" id="pr-prev">Previous step</button><button class="btn" id="pr-next">Next step</button></div>
+  <figcaption>A simplified pull request page at each stage. Apart from the conversation, everything in it is a Git operation: a branch, some commits, a comparison and a merge.</figcaption>
+</figure>
+<p>On many teams nobody pushes to main directly. GitHub's branch protection rules can require every change to arrive through a pull request, with passing checks and at least one approving review. The merge button then performs an ordinary merge on GitHub's copy, or, depending on the repository's settings, a squash or a rebase, the same three choices as in the figure above.</p>
+
+<h3 id="s-pairs"><span class="sha" data-sha></span>Git and GitHub, side by side</h3>
+<p>People mix the two up constantly, because they usually meet them together. Git is a program that runs on your computer. GitHub is a company and a website that runs Git on its own servers and builds collaboration tools around it. GitLab, Bitbucket and Codeberg do the same job, and so can a plain server in your office.</p>
+<div class="pairs">
+  <div class="hd"><span>In Git</span><span>On GitHub</span></div>
+  <div class="row"><div>A repository is a <code>.git</code> folder of objects and branch labels. It can live anywhere, including a USB stick.</div><div>A repository page shows the same commits, plus issues, pull requests, settings and permissions. Those extras live in GitHub's database, not in Git.</div></div>
+  <div class="row"><div><code>git clone</code> copies a repository onto your machine, complete with history.</div><div>A fork copies it on GitHub's servers into your account, so you can push changes without needing permission on the original.</div></div>
+  <div class="row"><div><code>git merge</code> combines two branches on your machine.</div><div>A pull request asks someone else to do that merge, and keeps the discussion, reviews and test results beside it.</div></div>
+  <div class="row"><div>Hooks are scripts in <code>.git/hooks</code> that run on your machine before a commit or a push. They aren't copied when someone else clones the repository.</div><div>GitHub Actions runs workflows on GitHub's machines whenever something happens, such as a push or a new pull request, and reports a pass or fail on the PR.</div></div>
+  <div class="row"><div>A tag is a permanent label on one commit, like <code>v2.1.0</code>. Unlike a branch, it never moves.</div><div>A release is a page built on a tag, with release notes and downloadable files attached.</div></div>
+  <div class="row"><div><code>git blame</code> shows which commit last changed each line of a file.</div><div>The blame view does the same, with links from each line to its commit and the pull request that brought it in.</div></div>
+  <div class="row"><div>There's no equivalent of a to-do list or bug report.</div><div>Issues track bugs and ideas. They aren't stored in the repository, so a plain clone doesn't include them.</div></div>
+</div>
+
+<h2 class="part" id="undo">Undo</h2>
+<p class="partdek">Three meanings of "go back", and the safety net under all of them.</p>
+
+<h3 id="s-undo"><span class="sha" data-sha></span>Going back</h3>
+<p>Because every commit is kept, almost any mistake in Git can be undone. The trick is knowing which undo you mean, because "undo" can mean three different things: move the branch, change what's staged, or change the files on disk. <code>git reset</code> does one, two or all three, depending on a flag. <code>git revert</code> does something else entirely.</p>
+<p>Here commit C changed <code>app.js</code> from v2 to v3, and you've also been editing <code>notes.md</code> without committing. Pick an undo:</p>
+<figure class="fig" id="fig-reset">
+  <canvas data-fig="reset" aria-label="Commit history above, and the working tree, staging area and HEAD below"></canvas>
+  <div class="controls"><div class="seg" id="rs-mode"><button data-v="before" aria-pressed="true">before</button><button data-v="soft" aria-pressed="false">reset --soft</button><button data-v="mixed" aria-pressed="false">reset --mixed</button><button data-v="hard" aria-pressed="false">reset --hard</button><button data-v="revert" aria-pressed="false">revert</button></div></div>
+  <div class="read prose" id="rs-read"></div>
+  <figcaption>Top: the history, and where main points. Bottom: the three places from part one. Every kind of reset moves the branch back to B. <code>--mixed</code> also resets the staging area, and <code>--hard</code> resets the working tree too. Revert moves forward instead.</figcaption>
+</figure>
+<p>The rule of thumb: on commits that nobody else has yet, reset is fine. On commits you've already pushed, use revert, which adds a new commit that undoes the old one. It's the same reasoning as with rebase. Reset rewrites history, and revert adds to it.</p>
+<p>Two smaller undos cover most everyday slips. <code>git commit --amend</code> replaces the last commit with a corrected one, for a typo in the message or a forgotten file. <code>git stash</code> puts uncommitted edits on a shelf so you can switch branches, and <code>git stash pop</code> brings them back.</p>
+
+<h3 id="s-reflog"><span class="sha" data-sha></span>Almost nothing is lost</h3>
+<aside class="side"><b>90 / 30 days</b>Reflog entries are kept for 90 days by default, or 30 for commits no branch can reach. After that, <code>git gc</code> may delete them.</aside>
+<p>When reset moves main back to B, commit C isn't deleted. It's still in the object database, just with no branch pointing at it. Git also keeps a private diary called the <em>reflog</em>, listing every commit HEAD has pointed to. To get C back, you look up its hash and point a branch at it again:</p>
+<pre class="code"><span class="c">$</span> git reflog
+<span class="h">a3f9e21</span> HEAD@{0}: reset: moving to HEAD~1
+<span class="h">7c41d0b</span> HEAD@{1}: commit: Make app.js faster
+<span class="h">a3f9e21</span> HEAD@{2}: commit: Fix login bug
+<span class="c">$</span> git reset --hard 7c41d0b   <span class="c"># and C is back</span></pre>
+
+<figure class="fig" id="fig-reflog">
+  <canvas data-fig="reflog" aria-label="Commit graph. Commits no branch can reach float above the main line, drawn hollow."></canvas>
+  <div class="controls">
+    <button class="btn cmd" type="button" id="rl-r1">git reset --hard HEAD~1</button>
+    <button class="btn ghost cmd" type="button" id="rl-amend">git commit --amend</button>
+    <button class="btn ghost cmd" type="button" id="rl-commit">git commit</button>
+    <button class="btn ghost cmd" type="button" id="rl-sw">git switch feature</button>
+    <button class="btn ghost cmd" type="button" id="rl-del">git branch -D feature</button>
+  </div>
+  <div class="rlgrid">
+    <div class="term" id="rl-term" aria-live="polite"></div>
+    <div class="rlbox"><div class="hd">$ git reflog <b>· click a line to reset --hard to it</b></div><ol class="rlog" id="rl-log"></ol></div>
+  </div>
+  <div class="controls">
+    <button class="btn ghost" type="button" id="rl-gc">30 days pass, git gc runs</button>
+    <button class="btn ghost" type="button" id="rl-reset">Start over</button>
+  </div>
+  <div class="read" id="rl-read"></div>
+  <figcaption>Throw something away: reset main back one commit, amend it, or delete the feature branch. The commit drops off every branch and <code>git log</code> stops showing it, but it is still stored, floating above the line. The reflog still lists it, so click its line and main points at it again. Only after the 30-day expiry and a <code>git gc</code> is it really gone.</figcaption>
+</figure>
+<p>What Git can't give back is anything it never saw: edits that were never committed or staged, like the <code>notes.md</code> change under <code>--hard</code>. So the safest habit is a boring one. Commit early and often. Commits are cheap, and you can always tidy them up before you share them.</p>
+
+<h3 id="s-cheat"><span class="sha" data-sha></span>The commands you'll actually use</h3>
+<dl class="cmds">
+  <dt class="grp">Start</dt><dd class="grp">&nbsp;</dd>
+  <dt>git init</dt><dd>Turn the current folder into a repository by creating <code>.git</code>.</dd>
+  <dt>git clone &lt;url&gt;</dt><dd>Copy a whole repository, history and all.</dd>
+  <dt class="grp">Save</dt><dd class="grp">&nbsp;</dd>
+  <dt>git status</dt><dd>What's changed, and what's staged.</dd>
+  <dt>git diff</dt><dd>The changes you haven't staged. Add <code>--staged</code> to see the ones you have.</dd>
+  <dt>git add &lt;file&gt;</dt><dd>Stage a file for the next commit. <code>-p</code> stages it piece by piece.</dd>
+  <dt>git commit -m "…"</dt><dd>Save the staging area as a new commit.</dd>
+  <dt>git log --oneline --graph</dt><dd>The commit graph, drawn in text.</dd>
+  <dt class="grp">Branch</dt><dd class="grp">&nbsp;</dd>
+  <dt>git switch -c &lt;name&gt;</dt><dd>Create a branch and move onto it.</dd>
+  <dt>git switch &lt;name&gt;</dt><dd>Move HEAD to another branch and update your files to match.</dd>
+  <dt>git merge &lt;name&gt;</dt><dd>Bring another branch's commits into this one.</dd>
+  <dt>git rebase &lt;name&gt;</dt><dd>Replay this branch's commits on top of another.</dd>
+  <dt class="grp">Share</dt><dd class="grp">&nbsp;</dd>
+  <dt>git fetch</dt><dd>Download new commits and update the <code>origin/…</code> labels.</dd>
+  <dt>git pull</dt><dd>Fetch, then merge. <code>--rebase</code> replays your commits instead.</dd>
+  <dt>git push</dt><dd>Upload your commits and move the remote's branch forward.</dd>
+  <dt class="grp">Undo</dt><dd class="grp">&nbsp;</dd>
+  <dt>git restore &lt;file&gt;</dt><dd>Throw away unstaged edits to a file.</dd>
+  <dt>git commit --amend</dt><dd>Replace the last commit. Only before you've pushed it.</dd>
+  <dt>git stash</dt><dd>Shelve uncommitted edits; <code>git stash pop</code> brings them back.</dd>
+  <dt>git revert &lt;commit&gt;</dt><dd>Make a new commit that undoes an old one.</dd>
+  <dt>git reset &lt;commit&gt;</dt><dd>Move the branch, and optionally the staging area and files.</dd>
+  <dt>git reflog</dt><dd>Everywhere HEAD has been. The undo for your undo.</dd>
+</dl>
+
+<h3 id="s-history"><span class="sha" data-sha></span>From locked files to pull requests</h3>
+<p>Git was written in a hurry, by someone who needed it for one project, and its command line still shows it. Twenty years on, it holds most of the world's source code.</p>
+<div class="legend"><span><i style="background:var(--accent)"></i>version control</span><span><i style="background:var(--b2)"></i>hosting and GitHub</span></div>
+<ul class="timeline">
+  <li><time>1972</time><span>Marc Rochkind writes SCCS at Bell Labs, one of the first version control systems.</span></li>
+  <li><time>1982</time><span>Walter Tichy releases RCS, which stores each file's history as a chain of differences.</span></li>
+  <li><time>1986</time><span>Dick Grune's CVS lets many people work against one shared repository at once.</span></li>
+  <li><time>2000</time><span>Work starts on Subversion, intended as "CVS done right."</span></li>
+  <li><time>2002</time><span>The Linux kernel moves to BitKeeper, a proprietary distributed system, under a free-of-charge license.</span></li>
+  <li><time>2005</time><span>In April the free BitKeeper license is withdrawn. Linus Torvalds starts writing Git, and within days it is managing its own source code. Junio Hamano takes over as maintainer that July, and still is. Git 1.0 follows in December.</span></li>
+  <li class="hub"><time>2008</time><span>GitHub launches, offering Git hosting with a social layer: profiles, forks and pull requests.</span></li>
+  <li class="hub"><time>2015</time><span>Google announces that Google Code will shut down, and points its projects to GitHub.</span></li>
+  <li><time>2017</time><span>The SHAttered attack produces the first public SHA-1 collision. Git adopts collision detection.</span></li>
+  <li class="hub"><time>2018</time><span>Microsoft acquires GitHub for $7.5 billion in stock.</span></li>
+  <li class="hub"><time>2019</time><span>GitHub Actions becomes generally available. Git 2.23 adds <code>git switch</code> and <code>git restore</code>, splitting up the overloaded <code>git checkout</code>.</span></li>
+  <li><time>2020</time><span>Git 2.28 adds a setting for the default branch name, and GitHub switches new repositories from <code>master</code> to <code>main</code>.</span></li>
+  <li class="hub"><time>2023</time><span>GitHub reports more than 100 million developers.</span></li>
+</ul>
+<p>Underneath the odd command names, it's the same small set of ideas from this page: snapshots named by their contents, each linked to its parent, with movable labels pointing into the graph. Every Git command adds to that graph, moves a label, or copies part of the graph to someone else.</p>
+
+<footer>Sandboxes on this page are simplified. Their commit hashes are made up; the hashing figure and the section hashes are real SHA-1. The figure computes Git blob IDs, and each section's hash is the SHA-1 of its heading text. Real trees also record file permissions, and real commits record a committer and timestamps, which is why two people making "the same" commit get different hashes. Terminal output imitates Git 2.4x, trimmed for space. The pull request page is a simplified mock-up, not GitHub's actual interface.</footer>
+</article>
+</main>
+
+<script>
+(()=>{
+"use strict";
+const $=id=>document.getElementById(id);
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const TAU=Math.PI*2;
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const lerp=(a,b,t)=>a+(b-a)*t;
+const ease=t=>t<0.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
+const now=()=>performance.now()/1000;
+function rnd(seed){let s=seed>>>0;return()=>{s=(s+0x6D2B79F5)>>>0;let t=s;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};}
+function hexA(hex,a){hex=(hex||'#888888').replace('#','');if(hex.length===3)hex=hex.split('').map(c=>c+c).join('');const n=parseInt(hex,16);return `rgba(${n>>16&255},${n>>8&255},${n&255},${a})`;}
+const MONO='"JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const HEX='0123456789abcdef',HR=rnd(20050407);
+function newHash(){let s='';for(let i=0;i<7;i++)s+=HEX[HR()*16|0];return s;}
+
+/* ---------- theme tokens ---------- */
+const T={};const figs=[];
+function readTokens(){const s=getComputedStyle(document.documentElement);for(const k of ['bg','fg','muted','line','panel','chip','accent','b2','b3','b4','bad'])T[k]=s.getPropertyValue('--'+k).trim()||'#888888';figs.forEach(f=>f.dirty=true);}
+readTokens();
+try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',readTokens);}catch(e){}
+new MutationObserver(readTokens).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+const LANES=()=>[T.accent,T.b2,T.b3,T.b4];
+
+/* ---------- figure framework ---------- */
+function fig(name,aspect,draw){
+  const c=document.querySelector(`canvas[data-fig="${name}"]`);
+  const f={name,c,ctx:c.getContext('2d'),aspect,draw,dirty:true,w:0,h:0,dpr:1,busyUntil:0};
+  figs.push(f);new ResizeObserver(()=>resize(f)).observe(c);resize(f);
+  return f;
+}
+function resize(f){
+  const w=Math.round(f.c.clientWidth);if(!w||w===f.w)return;
+  const a=typeof f.aspect==='function'?f.aspect(w):f.aspect;const h=Math.round(w*a);
+  const d=Math.min(2,window.devicePixelRatio||1);
+  f.c.style.height=h+'px';f.c.width=Math.round(w*d);f.c.height=Math.round(h*d);
+  f.w=w;f.h=h;f.dpr=d;f.dirty=true;
+}
+const byName=n=>figs.find(f=>f.name===n);
+const dirty=(...n)=>n.forEach(x=>{const f=byName(x);if(f)f.dirty=true;});
+function busy(n,dur){const f=byName(n);if(f){f.busyUntil=now()+dur;f.dirty=true;}}
+function loop(ts){
+  const t=ts/1000;
+  for(const f of figs){
+    if(!f.w)continue;
+    if(f.dirty||t<f.busyUntil){
+      const g=f.ctx;g.setTransform(f.dpr,0,0,f.dpr,0,0);g.clearRect(0,0,f.w,f.h);g.save();
+      try{f.draw(g,f.w,f.h,t,f);}catch(e){console.error(f.name,e);}
+      g.restore();f.dirty=false;
+    }
+  }
+  requestAnimationFrame(loop);
+}
+function seg(id,cb){const el=$(id);const on=el.querySelector('[aria-pressed="true"]');if(on)el.dataset.v=on.dataset.v;el.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b||!el.contains(b)||b.disabled)return;el.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));el.dataset.v=b.dataset.v;if(cb)cb(b.dataset.v);});}
+const segV=id=>$(id).dataset.v;
+function setRead(id,html){const e=$(id);if(e._h!==html){e.innerHTML=html;e._h=html;}}
+function line(g,x1,y1,x2,y2){g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.stroke();}
+function dot(g,x,y,r,c){g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,TAU);g.fill();}
+function label(g,txt,x,y,align,col,size,weight){g.font=`${weight||500} ${size||11}px ${MONO}`;g.fillStyle=col||T.muted;g.textAlign=align||'center';g.textBaseline='middle';g.fillText(txt,x,y);}
+function rrect(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();}
+function fit(g,txt,max,size){g.font=`500 ${size||11}px ${MONO}`;if(g.measureText(txt).width<=max)return txt;while(txt.length>1&&g.measureText(txt+'…').width>max)txt=txt.slice(0,-1);return txt+'…';}
+// branch-style label; filled = HEAD, dashed = remote-tracking
+function pill(g,txt,x,y,col,filled,dashed,W){
+  g.font=`500 10px ${MONO}`;const pw=g.measureText(txt).width+12,ph=16;
+  if(W)x=clamp(x,pw/2+1,W-pw/2-1);
+  rrect(g,x-pw/2,y-ph/2,pw,ph,3);
+  if(filled){g.fillStyle=col;g.fill();}
+  else{g.fillStyle=T.panel;g.fill();g.strokeStyle=col;g.lineWidth=1.2;if(dashed)g.setLineDash([3,2]);g.stroke();g.setLineDash([]);}
+  g.fillStyle=filled?T.panel:col;g.textAlign='center';g.textBaseline='middle';g.fillText(txt,x,y+0.5);
+}
+// parent → child link in a commit graph; lanes below bend out near the parent, merges back up bend in near the child
+function edge(g,x1,y1,x2,y2){
+  g.beginPath();g.moveTo(x1,y1);
+  if(Math.abs(y1-y2)<0.5)g.lineTo(x2,y2);
+  else if(y2>y1){const xe=Math.min(x2,x1+44),m=(x1+xe)/2;g.bezierCurveTo(m,y1,m,y2,xe,y2);g.lineTo(x2,y2);}
+  else{const xs=Math.max(x1,x2-44),m=(xs+x2)/2;g.lineTo(xs,y1);g.bezierCurveTo(m,y1,m,y2,x2,y2);}
+  g.stroke();
+}
+function arrowHead(g,x,y,ang,col){g.fillStyle=col;g.beginPath();g.moveTo(x,y);g.lineTo(x-7*Math.cos(ang-0.4),y-7*Math.sin(ang-0.4));g.lineTo(x-7*Math.cos(ang+0.4),y-7*Math.sin(ang+0.4));g.closePath();g.fill();}
+function isAnc(store,c,a){const st=[c],seen=new Set();while(st.length){const x=st.pop();if(x===a)return true;if(seen.has(x))continue;seen.add(x);st.push(...store[x].p);}return false;}
+function termHTML(L){return L.map(([k,s,who])=>k==='cmd'?`<span class="p">${who?esc(who)+' ':''}$ </span>${esc(s)}`:`<span class="${k}">${esc(s)}</span>`).join('\n');}
+function card(g,x,y,w,h,name,ver,sel,changed,col,fs){
+  rrect(g,x+0.5,y+0.5,w-1,h,4);g.fillStyle=sel?T.chip:T.panel;g.fill();
+  g.strokeStyle=changed?col:T.line;g.lineWidth=changed?1.8:1;g.stroke();
+  label(g,name,x+8,y+h/2+0.5,'left',T.fg,fs);
+  label(g,ver,x+w-8,y+h/2+0.5,'right',changed?col:T.muted,fs);
+}
+
+/* ================= 1. THREE AREAS ================= */
+const AF=['README.md','app.js','style.css'];
+const A={};
+const aHead=()=>A.log[A.log.length-1].tree;
+function areasReset(){A.work=[1,1,1];A.index=[1,1,1];A.max=[1,1,1];A.log=[{h:newHash(),msg:'First version',tree:[1,1,1]}];A.last=[['dim','# Three files, all committed. Edit one to begin.']];}
+function areasStatus(){
+  const hd=aHead(),st=[],un=[];
+  AF.forEach((f,i)=>{if(A.index[i]!==hd[i])st.push(f);if(A.work[i]!==A.index[i])un.push(f);});
+  const L=[['cmd','git status'],['out','On branch main']];
+  if(st.length){L.push(['out','Changes to be committed:']);st.forEach(f=>L.push(['ok','        modified:   '+f]));}
+  if(un.length){L.push(['out','Changes not staged for commit:']);un.forEach(f=>L.push(['warn','        modified:   '+f]));}
+  if(!st.length&&!un.length)L.push(['out','nothing to commit, working tree clean']);
+  return L;
+}
+function areasRender(){
+  const f=AF[+segV('ar-file')];
+  $('ar-edit').textContent='Edit '+f;$('ar-add').textContent='git add '+f;$('ar-restore').textContent='git restore '+f;
+  $('ar-term').innerHTML=termHTML(A.last.concat([['out','']],areasStatus()));
+  dirty('areas');
+}
+function areasDo(act){
+  const i=+segV('ar-file'),f=AF[i];
+  if(act==='edit'){A.work[i]=++A.max[i];A.last=[['dim',`# you change ${f} in your editor and save it (now v${A.work[i]})`]];}
+  else if(act==='add'){if(A.index[i]!==A.work[i])areasFly([[i,0,1,A.work[i]]]);A.index[i]=A.work[i];A.last=[['cmd','git add '+f]];}
+  else if(act==='restore'){const was=A.work[i];if(was!==A.index[i])areasFly([[i,1,0,A.index[i]]]);A.work[i]=A.index[i];A.last=[['cmd','git restore '+f]];if(was!==A.work[i])A.last.push(['dim',`# v${was} is gone; ${f} is back to v${A.work[i]}`]);}
+  else if(act==='commit'){
+    const hd=aHead(),ch=AF.filter((_,j)=>A.index[j]!==hd[j]);
+    if(!ch.length){const un=AF.some((_,j)=>A.work[j]!==A.index[j]);A.last=[['cmd','git commit'],['out',un?'no changes added to commit (use "git add")':'nothing to commit, working tree clean']];}
+    else{areasFly(AF.map((_,j)=>[j,1,2,A.index[j]]).filter(([j])=>A.index[j]!==hd[j]));const h=newHash(),msg='Update '+ch.join(', ');A.log.push({h,msg,tree:A.index.slice()});A.last=[['cmd',`git commit -m "${msg}"`],['out',`[main ${h}] ${msg}`],['out',` ${ch.length} file${ch.length>1?'s':''} changed`]];}
+  }
+  else if(act==='reset')areasReset();
+  areasRender();
+}
+function areasFly(list){A.fly=list;A.flyT=now();busy('areas',0.7);}
+fig('areas',w=>270/w,(g,w,h,t)=>{
+  const sel=+segV('ar-file'),narrow=w<520,gap=narrow?8:58,cw=(w-gap*2)/3,hd=aHead(),fs=narrow?10:11;
+  const cols=[['Working tree',A.work,A.index,T.b2],['Staging area',A.index,hd,T.accent],['Last commit',hd,null,T.accent]];
+  const top=4,hdr=22,cH=30,cG=8;
+  cols.forEach(([name,vs,cmp,col],ci)=>{
+    const x=ci*(cw+gap);
+    label(g,name,x,top+8,'left',T.muted,10);
+    for(let i=0;i<3;i++)card(g,x,top+hdr+i*(cH+cG),cw,cH,AF[i],'v'+vs[i],i===sel,cmp&&vs[i]!==cmp[i],col,fs);
+    if(ci<2&&!narrow){
+      // the command that moves a file from this place to the next, on the selected file's row
+      const ax0=x+cw+7,ax1=x+cw+gap-7,ay=top+hdr+sel*(cH+cG)+cH/2,cmd=ci?'commit':'add';
+      g.strokeStyle=T.muted;g.lineWidth=1.3;line(g,ax0,ay,ax1-2,ay);arrowHead(g,ax1,ay,0,T.muted);
+      label(g,cmd,(ax0+ax1)/2,ay-9,'center',T.muted,9.5);
+      if(!ci){g.strokeStyle=hexA(T.muted,0.55);g.setLineDash([2,3]);line(g,ax0+3,ay+9,ax1,ay+9);g.setLineDash([]);
+        arrowHead(g,ax0,ay+9,Math.PI,hexA(T.muted,0.55));label(g,'restore',(ax0+ax1)/2,ay+19,'center',hexA(T.muted,0.8),9);}
+    }
+  });
+  // a copy of the file flying between places, so you can see what each command moves
+  const fp=A.fly&&!reduce?clamp((t-A.flyT)/0.6,0,1):1;
+  if(fp<1)for(const [i,c0,c1,v] of A.fly){
+    const e=ease(fp),x=lerp(c0*(cw+gap),c1*(cw+gap),e),y=top+hdr+i*(cH+cG)-Math.sin(e*Math.PI)*14;
+    g.globalAlpha=1-Math.max(0,fp-0.75)*4;g.shadowColor=hexA(T.fg,0.25);g.shadowBlur=10;g.shadowOffsetY=3;
+    card(g,x,y,cw,cH,AF[i],'v'+v,true,true,c1===0?T.b2:T.accent,fs);g.shadowColor='transparent';g.globalAlpha=1;
+  }
+  const hy=top+hdr+3*(cH+cG)+10;
+  g.strokeStyle=T.line;g.lineWidth=1;line(g,0,hy,w,hy);
+  label(g,'git log --oneline',0,hy+16,'left',T.muted,10);
+  const rows=A.log.slice(-4).reverse(),ry=hy+40,rh=22,hx=narrow?62:70;
+  if(rows.length>1){g.strokeStyle=T.muted;g.lineWidth=1.5;line(g,6,ry,6,ry+(rows.length-1)*rh);}
+  rows.forEach((c,i)=>{
+    const y=ry+i*rh;dot(g,6,y,i===0?5:3.5,i===0?T.accent:T.muted);
+    label(g,c.h,20,y,'left',T.accent,fs);
+    const vw=narrow?0:110;
+    label(g,fit(g,c.msg+(i===0?'  (HEAD → main)':''),w-20-hx-vw,fs),20+hx-12,y,'left',i===0?T.fg:T.muted,fs);
+    if(!narrow)label(g,c.tree.map(v=>'v'+v).join(' '),w,y,'right',T.muted,10);
+  });
+});
+seg('ar-file',areasRender);
+['edit','add','commit','restore','reset'].forEach(a=>$('ar-'+a).addEventListener('click',()=>areasDo(a)));
+areasReset();areasRender();
+
+/* ================= 2a. HASHING ================= */
+function sha1(msg){
+  const ml=msg.length,nb=((ml+9+63)>>6)<<6,buf=new Uint8Array(nb);buf.set(msg);buf[ml]=0x80;
+  const dv=new DataView(buf.buffer);dv.setUint32(nb-4,(ml*8)>>>0);dv.setUint32(nb-8,Math.floor(ml/536870912));
+  let h0=0x67452301,h1=0xEFCDAB89,h2=0x98BADCFE,h3=0x10325476,h4=0xC3D2E1F0;const W=new Uint32Array(80);
+  for(let o=0;o<nb;o+=64){
+    for(let i=0;i<16;i++)W[i]=dv.getUint32(o+i*4);
+    for(let i=16;i<80;i++){const x=W[i-3]^W[i-8]^W[i-14]^W[i-16];W[i]=(x<<1)|(x>>>31);}
+    let a=h0,b=h1,c=h2,d=h3,e=h4;
+    for(let i=0;i<80;i++){
+      let f,k;
+      if(i<20){f=(b&c)|(~b&d);k=0x5A827999;}else if(i<40){f=b^c^d;k=0x6ED9EBA1;}else if(i<60){f=(b&c)|(b&d)|(c&d);k=0x8F1BBCDC;}else{f=b^c^d;k=0xCA62C1D6;}
+      const t=(((a<<5)|(a>>>27))+f+e+k+W[i])>>>0;e=d;d=c;c=((b<<30)|(b>>>2))>>>0;b=a;a=t;
+    }
+    h0=(h0+a)>>>0;h1=(h1+b)>>>0;h2=(h2+c)>>>0;h3=(h3+d)>>>0;h4=(h4+e)>>>0;
+  }
+  return [h0,h1,h2,h3,h4].map(x=>x.toString(16).padStart(8,'0')).join('');
+}
+const enc=new TextEncoder();
+const HS={hex:'',bits:null,flipped:new Uint8Array(160),n:null,t0:-9};
+function hashUpdate(){
+  const body=enc.encode($('hash-in').value),hdr=enc.encode(`blob ${body.length}\0`),all=new Uint8Array(hdr.length+body.length);
+  all.set(hdr);all.set(body,hdr.length);
+  const hex=sha1(all);
+  $('hash-out').innerHTML=`<span>blob ${body.length}␀</span>… → <b>${hex.slice(0,7)}</b>${hex.slice(7)}`;
+  if(hex===HS.hex)return;
+  const bits=new Uint8Array(160);for(let i=0;i<40;i++){const n=parseInt(hex[i],16);for(let k=0;k<4;k++)bits[i*4+k]=(n>>(3-k))&1;}
+  const fl=new Uint8Array(160);let n=0;
+  if(HS.bits)for(let i=0;i<160;i++)if(bits[i]!==HS.bits[i]){fl[i]=1;n++;}
+  Object.assign(HS,{hex,bits,flipped:fl,n:HS.bits?n:null,t0:now()});
+  setRead('hash-read',HS.n===null?`<span><b>${body.length}</b> bytes</span><span>edit the text to see bits flip</span>`:`<span><b>${body.length}</b> bytes</span><span>bits flipped by your last edit: <b>${n}</b> of 160</span>`);
+  busy('hash',1.5);
+}
+// 40 hex digits, each drawn as a column of its 4 bits; the first 7 are the short hash
+const hashBands=w=>w<640?2:1;
+fig('hash',w=>{const B=hashBands(w),s=Math.min(30,w/(40/B));return (B*(4*s+30)+(B-1)*12+12)/w;},(g,w,h,t)=>{
+  if(!HS.bits)return;
+  const B=hashBands(w),per=40/B,s=Math.min(30,w/per),x0=(w-s*per)/2,p=reduce?1:clamp((t-HS.t0)/1.4,0,1);
+  for(let d=0;d<40;d++){
+    const band=Math.floor(d/per),col=d%per,bx=x0+col*s,by=4+band*(4*s+30+12),short=d<7;
+    for(let k=0;k<4;k++){
+      const i=d*4+k,y=by+k*s;
+      rrect(g,bx+2,y+2,s-4,s-4,2);g.fillStyle=HS.bits[i]?(short?T.b2:T.fg):T.chip;g.fill();
+      if(HS.flipped[i]){g.strokeStyle=hexA(T.accent,0.45+0.55*(1-p));g.lineWidth=2+2*(1-p);g.stroke();}
+    }
+    label(g,HS.hex[d],bx+s/2,by+4*s+9,'center',short?T.b2:T.muted,Math.min(12,s*0.5),short?700:500);
+  }
+  // bracket under the short hash
+  const by=4+4*s+20;g.strokeStyle=T.b2;g.lineWidth=1.5;
+  g.beginPath();g.moveTo(x0+2,by-3);g.lineTo(x0+2,by);g.lineTo(x0+7*s-2,by);g.lineTo(x0+7*s-2,by-3);g.stroke();
+  label(g,'short hash',x0+2,by+10,'left',T.b2,10);
+});
+$('hash-in').addEventListener('input',hashUpdate);
+hashUpdate();
+
+/* ================= 2b. OBJECTS ================= */
+const OCOLS=['commit','tree /','tree src/','README.md','app.js','util.js'];
+const OB={
+  c1:{t:'c',r:0,c:0,l:'C1',to:['t1']},
+  t1:{t:'t',r:0,c:1,l:'/',to:['s1','R1']},
+  s1:{t:'t',r:0,c:2,l:'src/',to:['A1','U1']},
+  R1:{t:'b',r:0,c:3,l:'v1'},A1:{t:'b',r:0,c:4,l:'v1'},U1:{t:'b',r:0,c:5,l:'v1'},
+  c2:{t:'c',r:1,c:0,l:'C2',to:['t2','c1']},
+  t2:{t:'t',r:1,c:1,l:'/',to:['s2','R1']},
+  s2:{t:'t',r:1,c:2,l:'src/',to:['A2','U1']},
+  A2:{t:'b',r:1,c:4,l:'v2'},
+  c3:{t:'c',r:2,c:0,l:'C3',to:['t3','c2']},
+  t3:{t:'t',r:2,c:1,l:'/',to:['s2','R2']},
+  R2:{t:'b',r:2,c:3,l:'v2'},
+  c4:{t:'c',r:3,c:0,l:'C4',to:['t4','c3']},
+  t4:{t:'t',r:3,c:1,l:'/',to:['s1','R2']}
+};
+const OREAD=[
+  '<b>C1</b> is the first commit, so everything is new: 1 commit, 2 trees and 3 blobs.',
+  '<b>C2</b> edits <code>app.js</code>. Git stores the new blob, then a new <code>src/</code> tree and a new root tree, because their listings changed. <code>README.md</code> and <code>util.js</code> are reused.',
+  '<b>C3</b> edits <code>README.md</code>. The new root tree points to the new README blob and reuses the whole <code>src/</code> tree from C2.',
+  '<b>C4</b> puts <code>app.js</code> back the way it was in C1. That blob already exists, so <code>src/</code> hashes exactly like C1\'s <code>src/</code> and is reused as-is. Only 2 new objects.'
+];
+function objRead(){
+  const k=+segV('obj-k');let tot=0,nw=0;
+  for(const id in OB){if(OB[id].r<=k)tot++;if(OB[id].r===k)nw++;}
+  setRead('obj-read',`${OREAD[k]}<div class="read"><span>new objects: <b>${nw}</b></span><span>stored in total: <b>${tot}</b></span><span>if every commit saved every file again: <b>${(k+1)*6}</b></span></div>`);
+  dirty('objects');
+}
+fig('objects',w=>(w<520?340:300)/w,(g,w,h)=>{
+  const k=+segV('obj-k'),narrow=w<520,cw=w/6,top=26,rowH=(h-top)/4;
+  const nw=Math.min(52,cw*0.8),nh=22;
+  const P=o=>[(o.c+0.5)*cw,top+rowH*(o.r+0.5)];
+  OCOLS.forEach((n,i)=>label(g,n,(i+0.5)*cw,9,'center',T.muted,narrow?8.5:10));
+  g.strokeStyle=T.line;g.lineWidth=1;line(g,0,top-6,w,top-6);
+  // one row per commit; rows not committed yet are drawn as empty slots so the grid never looks unfinished
+  for(let r=1;r<4;r++){g.strokeStyle=hexA(T.line,0.7);g.setLineDash([1,4]);line(g,0,top+rowH*r,w,top+rowH*r);g.setLineDash([]);}
+  for(let r=k+1;r<4;r++){const x=cw*0.5,y=top+rowH*(r+0.5);g.beginPath();g.arc(x,y,12,0,TAU);g.setLineDash([2,3]);g.strokeStyle=T.line;g.lineWidth=1.2;g.stroke();g.setLineDash([]);
+    label(g,'C'+(r+1),x,y+0.5,'center',hexA(T.muted,0.6),9.5);label(g,'not committed yet',x+22,y,'left',hexA(T.muted,0.55),narrow?9:10);}
+  const reused=new Set();
+  for(const id in OB){const o=OB[id];if(o.r===k&&o.to)o.to.forEach(x=>{if(OB[x].r<k&&OB[x].t!=='c')reused.add(x);});}
+  const half=o=>o.t==='c'?12:nw/2;
+  // edges
+  for(const id in OB){
+    const a=OB[id];if(a.r>k||!a.to)continue;
+    for(const tid of a.to){
+      const b=OB[tid],[x1,y1]=P(a),[x2,y2]=P(b),hot=a.r===k,col=hot?(b.r<k&&b.t!=='c'?T.b2:T.accent):hexA(T.muted,0.45);
+      g.strokeStyle=col;g.lineWidth=hot?1.6:1;g.beginPath();
+      let sx,sy,ex,ey,c1x,c1y,c2x,c2y;
+      if(b.t==='c'){sx=x1;sy=y1-12;ex=x2;ey=y2+12;c1x=sx;c1y=sy;c2x=ex;c2y=ey;}
+      else if(b.r===a.r){
+        sx=x1+half(a);sy=y1;ex=x2-half(b);ey=y2;
+        const skip=b.c-a.c>1,dy=skip?(a.c===1?-1:1)*rowH*(b.c-a.c===3?0.42:0.3):0;
+        c1x=sx+cw*0.35;c1y=y1+dy;c2x=ex-cw*0.35;c2y=y2+dy;
+      }else{sx=x1+half(a)*0.4;sy=y1-nh/2;ex=x2-half(b)*0.3;ey=y2+nh/2;c1x=sx;c1y=sy-rowH*0.45;c2x=ex;c2y=ey+rowH*0.45;}
+      g.moveTo(sx,sy);g.bezierCurveTo(c1x,c1y,c2x,c2y,ex,ey);g.stroke();
+      arrowHead(g,ex,ey,Math.atan2(ey-c2y,ex-c2x)||(b.t==='c'?-Math.PI/2:0),col);
+    }
+  }
+  // nodes
+  for(const id in OB){
+    const o=OB[id];if(o.r>k)continue;
+    const [x,y]=P(o),isNew=o.r===k,isRe=reused.has(id);
+    const fill=isNew?(T.panel):T.panel,stroke=isNew?T.accent:isRe?T.b2:T.line,txt=isNew||isRe?T.fg:T.muted;
+    g.lineWidth=isNew||isRe?1.8:1;
+    if(o.t==='c'){g.beginPath();g.arc(x,y,12,0,TAU);g.fillStyle=isNew?T.accent:T.panel;g.fill();g.strokeStyle=stroke;g.stroke();label(g,o.l,x,y+0.5,'center',isNew?T.panel:txt,9.5);continue;}
+    if(o.t==='t'){rrect(g,x-nw/2,y-nh/2,nw,nh,6);}
+    else{const e=6;g.beginPath();g.moveTo(x-nw/2,y-nh/2);g.lineTo(x+nw/2-e,y-nh/2);g.lineTo(x+nw/2,y-nh/2+e);g.lineTo(x+nw/2,y+nh/2);g.lineTo(x-nw/2,y+nh/2);g.closePath();}
+    g.fillStyle=fill;g.fill();if(isNew){g.fillStyle=hexA(T.accent,0.15);g.fill();}g.strokeStyle=stroke;g.stroke();
+    label(g,o.l,x,y+0.5,'center',txt,narrow?9.5:10.5);
+  }
+});
+seg('obj-k',objRead);objRead();
+
+/* ================= 3a. BRANCH SANDBOX ================= */
+const BR={};
+const BN=['feature','bugfix','idea'];
+const BMSG=['Add search box','Fix typo in footer','Speed up startup','Add dark mode','Write tests','Tidy CSS','Handle empty input','Update docs','Add logout button','Refactor parser'];
+const BMAX=18;
+function brNew(p,lane,msg){const id=BR.c.length;BR.c.push({id,p,lane,msg,h:newHash(),t0:now()});return id;}
+function brT(...L){BR.term=BR.term.concat(L).slice(-7);}
+function brReset(){
+  BR.c=[];BR.b={};BR.lane={main:0};BR.head='main';BR.mi=0;
+  const a=brNew([],0,'Initial commit');BR.b.main=brNew([a],0,'Add README');
+  BR.term=[['dim','# main has two commits. Try git branch, then switch to the new branch and commit.']];
+  brUI();
+}
+function brCmd(op,arg){
+  const cur=BR.b[BR.head];
+  if(op==='commit'){
+    if(BR.c.length>=BMAX){brT(['dim','# the sandbox is full: press Start over']);}
+    else{const msg=BMSG[BR.mi++%BMSG.length],id=brNew([cur],BR.lane[BR.head],msg);BR.b[BR.head]=id;brT(['cmd',`git commit -m "${msg}"`],['out',`[${BR.head} ${BR.c[id].h}] ${msg}`]);}
+  }else if(op==='branch'){
+    const name=BN.find(n=>!(n in BR.b));if(!name)return;
+    BR.b[name]=cur;BR.lane[name]=Object.keys(BR.lane).length;
+    brT(['cmd','git branch '+name],['dim',`# new label "${name}" on ${BR.c[cur].h}; you're still on ${BR.head}`]);
+  }else if(op==='switch'){
+    if(arg===BR.head)return;BR.head=arg;brT(['cmd','git switch '+arg],['out',`Switched to branch '${arg}'`]);
+  }else if(op==='merge'){
+    const o=BR.b[arg];brT(['cmd','git merge '+arg]);
+    if(isAnc(BR.c,cur,o))brT(['out','Already up to date.']);
+    else if(isAnc(BR.c,o,cur)){BR.b[BR.head]=o;brT(['out',`Updating ${BR.c[cur].h}..${BR.c[o].h}`],['ok','Fast-forward']);}
+    else if(BR.c.length>=BMAX)brT(['dim','# the sandbox is full: press Start over']);
+    else{const id=brNew([cur,o],BR.lane[BR.head],`Merge branch '${arg}'`);BR.b[BR.head]=id;brT(['out',"Merge made by the 'ort' strategy."]);}
+  }
+  brUI();
+}
+function brUI(){
+  const names=Object.keys(BR.b),nb=BN.find(n=>!(n in BR.b)),bb=$('br-branch');
+  bb.textContent=nb?'git branch '+nb:'git branch';bb.disabled=!nb;
+  $('br-switch').innerHTML=names.map(n=>`<button data-v="${n}" aria-pressed="${n===BR.head}">${n}</button>`).join('');
+  const others=names.filter(n=>n!==BR.head);
+  $('br-merge').innerHTML=others.length?others.map(n=>`<button data-v="${n}" aria-pressed="false">${n}</button>`).join(''):'<button disabled aria-pressed="false">make a branch first</button>';
+  $('br-term').innerHTML=termHTML(BR.term);
+  busy('branch',0.45);
+}
+fig('branch',w=>(w<520?260:280)/w,(g,w,h,t)=>{
+  const pop=c=>{if(reduce)return 1;const q=clamp((t-c.t0)/0.4,0,1);return 1+0.6*Math.sin(Math.PI*q)*(1-q);};
+  const narrow=w<520,n=BR.c.length,padL=narrow?22:40,padR=narrow?56:90,dx=Math.min(narrow?58:76,(w-padL-padR)/Math.max(1,n-1)),LC=LANES();
+  const r0=dx<40?6:8,lh=narrow?52:58,y0=68;
+  const P=c=>[padL+c.id*dx,y0+c.lane*lh];
+  // faint lane guides, one per branch that has its own row
+  const lanes=Math.max(...BR.c.map(c=>c.lane))+1;
+  for(let L=0;L<lanes;L++){const f=BR.c.find(c=>c.lane===L);if(!f)continue;g.strokeStyle=hexA(LC[L],0.16);g.lineWidth=1;g.setLineDash([2,4]);line(g,P(f)[0],y0+L*lh,w-8,y0+L*lh);g.setLineDash([]);}
+  g.lineWidth=2.6;
+  for(const c of BR.c){const [x2,y2]=P(c);for(const pi of c.p){const [x1,y1]=P(BR.c[pi]);g.strokeStyle=LC[c.lane];edge(g,x1,y1,x2,y2);}}
+  const hc=BR.b[BR.head];
+  for(const c of BR.c){
+    const [x,y]=P(c);dot(g,x,y,(r0+1.5)*pop(c),T.panel);dot(g,x,y,r0*pop(c),LC[c.lane]);
+    if(c.id===hc){g.strokeStyle=T.fg;g.lineWidth=1.6;g.beginPath();g.arc(x,y,r0+4.5,0,TAU);g.stroke();}
+    if(dx>=34)label(g,c.h.slice(0,4),x,y+r0+12,'center',T.muted,narrow?9:10);
+  }
+  const at={};for(const nm in BR.b)(at[BR.b[nm]]=at[BR.b[nm]]||[]).push(nm);
+  for(const id in at){
+    const [x,y]=P(BR.c[id]);
+    at[id].sort((a,b)=>(b===BR.head)-(a===BR.head)).forEach((nm,k)=>{const hd=nm===BR.head;pill(g,hd?'HEAD → '+nm:nm,x,y-r0-15-k*19,LC[BR.lane[nm]],hd,false,w);});
+  }
+});
+$('br-commit').addEventListener('click',()=>brCmd('commit'));
+$('br-branch').addEventListener('click',()=>brCmd('branch'));
+$('br-reset').addEventListener('click',brReset);
+$('br-switch').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&b.dataset.v)brCmd('switch',b.dataset.v);});
+$('br-merge').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&b.dataset.v)brCmd('merge',b.dataset.v);});
+brReset();
+
+/* ================= 3b. CONFLICT ================= */
+const CB=['Pancakes','','2 eggs','1 cup flour','1 cup milk','1 tbsp sugar','Cook on medium heat'];
+function cfRender(){
+  const scn=segV('cf-scn'),res=segV('cf-res');
+  const ours=CB.slice();ours[5]='2 tbsp sugar';
+  const th=CB.slice();if(scn==='diff')th[6]='Cook 2 minutes per side';else if(scn==='twin')th[5]='2 tbsp sugar';else th[5]='1 tbsp maple syrup';
+  const sp=(t,c)=>`<span${c?` class="${c}"`:''}>${esc(t)}</span>`;
+  $('cf-base').innerHTML=CB.map(t=>sp(t)).join('');
+  $('cf-ours').innerHTML=ours.map((t,i)=>sp(t,t!==CB[i]?'l-a':'')).join('');
+  $('cf-theirs').innerHTML=th.map((t,i)=>sp(t,t!==CB[i]?(scn==='twin'?'l-s':'l-b'):'')).join('');
+  if(scn==='twin')$('cf-ours').innerHTML=ours.map((t,i)=>sp(t,t!==CB[i]?'l-s':'')).join('');
+  $('cf-res-wrap').hidden=scn!=='same';
+  let R,msg;
+  if(scn==='twin'){
+    R=CB.map((t,i)=>ours[i]!==t?sp(ours[i],'l-s'):sp(t));
+    msg='<b>Clean merge.</b> Both sides made exactly the same change to the sugar line. There is nothing to choose between, so Git takes the change once.';
+  }else if(scn==='diff'){
+    R=CB.map((t,i)=>ours[i]!==t?sp(ours[i],'l-a'):th[i]!==t?sp(th[i],'l-b'):sp(t));
+    msg='<b>Clean merge.</b> main changed the sugar line and feature changed the cooking line. No line was changed on both sides, so Git takes both changes and makes the merge commit without asking.';
+  }else{
+    const pre=CB.slice(0,5).map(t=>sp(t)),post=[sp(CB[6])];let mid;
+    if(res==='none'){mid=[sp('<<<<<<< HEAD','l-x'),sp(ours[5],'l-a'),sp('=======','l-x'),sp(th[5],'l-b'),sp('>>>>>>> feature','l-x')];
+      msg='<code>CONFLICT (content): Merge conflict in pancakes.txt</code><br>Both sides changed the sugar line. Git stops, leaves the file like this, and won\'t make the merge commit until you decide.';}
+    else{
+      mid=res==='ours'?[sp(ours[5],'l-a')]:res==='theirs'?[sp(th[5],'l-b')]:[sp(ours[5],'l-a'),sp(th[5],'l-b')];
+      msg=`Resolved by ${res==='ours'?'keeping main\'s line':res==='theirs'?'keeping feature\'s line':'keeping both lines'}. You edit the file to look like this, then <code>git add pancakes.txt</code> and <code>git commit</code> to finish the merge.`;
+    }
+    R=pre.concat(mid,post);
+  }
+  $('cf-result').innerHTML=R.join('');
+  setRead('cf-read',msg);
+}
+seg('cf-scn',cfRender);seg('cf-res',cfRender);cfRender();
+
+/* ================= 3c. MERGE VS REBASE ================= */
+const RBN={A:{l:'A',m:1},B:{l:'B',m:1},C:{l:'C',m:1},D:{l:'D',m:1},E:{l:'E'},F:{l:'F'},M:{l:'M',m:1},E2:{l:'E′'},F2:{l:'F′'},S:{l:'S',m:1}};
+const RBH={};for(const k in RBN)RBH[k]=newHash();
+const RBE=[['A','B'],['B','C'],['C','D'],['B','E'],['E','F'],['D','M'],['F','M'],['D','E2'],['E2','F2'],['D','S']];
+const RBS={
+  before:{n:{A:[0,0],B:[1,0],C:[2,0],D:[3,0],E:[2,1],F:[3,1]},tags:{main:'D',feature:'F'},head:'feature'},
+  merge:{n:{A:[0,0],B:[1,0],C:[2,0],D:[3,0],E:[2,1],F:[3,1],M:[4,0]},tags:{main:'M',feature:'F'},head:'main'},
+  rebase:{n:{A:[0,0],B:[1,0],C:[2,0],D:[3,0],E:[2,1,1],F:[3,1,1],E2:[4,1],F2:[5,1]},tags:{main:'D',feature:'F2'},head:'feature'},
+  squash:{n:{A:[0,0],B:[1,0],C:[2,0],D:[3,0],E:[2,1,1],F:[3,1,1],S:[4,0]},tags:{main:'S',feature:'F'},head:'main'}
+};
+const RBSPAWN={M:'D',E2:'E',F2:'F',S:'D'};
+function rbState(mode){const S=RBS[mode],o={};for(const k in RBN){const v=S.n[k];if(v)o[k]={x:v[0],y:v[1],a:v[2]?0.4:1,gh:v[2]?1:0};else{const s=RBS.before.n[RBSPAWN[k]];o[k]={x:s[0],y:s[1],a:0,gh:0};}}return o;}
+const RB={mode:'before',prev:'before',from:rbState('before'),to:rbState('before'),t0:-9};
+const RBREAD={
+  before:()=>'You\'re on <code>feature</code>, which split off at B. Meanwhile main gained C and D.',
+  merge:()=>'<code>git switch main</code>, then <code>git merge feature</code>. One new commit, M, with two parents. Nothing that already existed changes, and the history shows exactly what happened, split and all.',
+  rebase:()=>`<code>git rebase main</code>, from feature. E and F are replayed on top of D as new commits: E <code>${RBH.E}</code> becomes E′ <code>${RBH.E2}</code>, and F <code>${RBH.F}</code> becomes F′ <code>${RBH.F2}</code>. Merging feature into main is now a fast-forward, and the history is one straight line.`,
+  squash:()=>`<code>git switch main</code>, then <code>git merge --squash feature</code> and <code>git commit</code>. S holds all of E and F's changes as one commit with a single parent, D. It's tidy, but S doesn't record where it came from, so Git can't tell that feature was merged, and the branch is usually deleted. GitHub's "Squash and merge" button does exactly this.`
+};
+function rbSet(mode){
+  const t=now(),p=reduce?1:ease(clamp((t-RB.t0)/0.7,0,1)),cur={};
+  for(const k in RBN){const a=RB.from[k],b=RB.to[k];cur[k]={x:lerp(a.x,b.x,p),y:lerp(a.y,b.y,p),a:lerp(a.a,b.a,p),gh:lerp(a.gh,b.gh,p)};}
+  RB.from=cur;RB.to=rbState(mode);RB.prev=RB.mode;RB.mode=mode;RB.t0=t;busy('rebase',0.8);
+  setRead('rb-read',RBREAD[mode]());
+}
+fig('rebase',w=>(w<520?230:240)/w,(g,w,h,t)=>{
+  const p=reduce?1:ease(clamp((t-RB.t0)/0.7,0,1)),pad=24,dx=(w-2*pad)/5,y0=h*0.36,dy=Math.min(70,h*0.34);
+  const P={};
+  for(const k in RBN){const a=RB.from[k],b=RB.to[k];P[k]={x:pad+lerp(a.x,b.x,p)*dx,y:y0+lerp(a.y,b.y,p)*dy,a:lerp(a.a,b.a,p),gh:lerp(a.gh,b.gh,p)};}
+  const col=k=>RBN[k].m?T.accent:T.b2;
+  g.lineWidth=2.2;
+  for(const [u,v] of RBE){
+    const al=Math.min(P[u].a,P[v].a);if(al<0.02)continue;
+    g.globalAlpha=al;g.strokeStyle=col(v);if(P[v].gh>0.5)g.setLineDash([4,3]);
+    edge(g,P[u].x,P[u].y,P[v].x,P[v].y);g.setLineDash([]);
+  }
+  for(const k in RBN){
+    const n=P[k];if(n.a<0.02)continue;
+    g.globalAlpha=n.a;g.beginPath();g.arc(n.x,n.y,12,0,TAU);
+    if(n.gh>0.5){g.fillStyle=T.panel;g.fill();g.setLineDash([3,2]);g.strokeStyle=col(k);g.lineWidth=1.5;g.stroke();g.setLineDash([]);label(g,RBN[k].l,n.x,n.y+0.5,'center',col(k),11);}
+    else{g.fillStyle=col(k);g.fill();label(g,RBN[k].l,n.x,n.y+0.5,'center',T.panel,11);}
+  }
+  g.globalAlpha=1;
+  if(P.E.gh>0.5){g.globalAlpha=P.E.gh;label(g,'left behind',RB.mode==='squash'?P.E.x:(P.E.x+P.F.x)/2,P.E.y+(RB.mode==='squash'?46:26),'center',T.muted,10);g.globalAlpha=1;}
+  const headNow=p>0.5?RBS[RB.mode].head:RBS[RB.prev].head;
+  for(const name of ['main','feature']){
+    const a=P[RBS[RB.prev].tags[name]],b=P[RBS[RB.mode].tags[name]];
+    const x=lerp(a.x,b.x,p),y=lerp(a.y,b.y,p),hd=headNow===name;
+    pill(g,hd?'HEAD → '+name:name,x,name==='main'?y-25:y+27,name==='main'?T.accent:T.b2,hd,false,w);
+  }
+});
+seg('rb-mode',rbSet);setRead('rb-read',RBREAD.before());
+
+/* ================= 4a. REMOTES ================= */
+const RM={};
+const RMSG={you:['Add search','Fix header','Tidy CSS','Add tests','Update docs'],mate:['Add logo','Fix login','Speed up list','Add footer','Bump deps']};
+function rmNew(p,who){const id=RM.c.length;RM.c.push({id,p,who,h:newHash()});return id;}
+function rmReset(){
+  RM.c=[];RM.i={you:0,mate:0};
+  const a=rmNew([],'base'),b=rmNew([a],'base');
+  RM.you={k:new Set([a,b]),main:b,om:b};RM.org={k:new Set([a,b]),main:b};RM.mate={k:new Set([a,b]),main:b,om:b};
+  RM.term=[['dim','# Everyone starts with the same two commits.']];
+  rmUI();
+}
+function closure(id){const s=new Set(),st=[id];while(st.length){const x=st.pop();if(s.has(x))continue;s.add(x);st.push(...RM.c[x].p);}return s;}
+function rmT(who,...L){RM.term=RM.term.concat(L.map(l=>l[0]==='cmd'?['cmd',l[1],who==='you'?'you':'teammate']:l)).slice(-8);}
+function rmFetch(who){
+  const r=RM[who],o=RM.org,old=r.om;
+  for(const x of o.k)r.k.add(x);r.om=o.main;
+  if(old!==o.main)rmT(who,['out',`   ${RM.c[old].h}..${RM.c[o.main].h}  main -> origin/main`]);
+}
+function rmDo(who,op){
+  const r=RM[who],o=RM.org,H=id=>RM.c[id].h;
+  if(op==='commit'){
+    if(RM.c.length>=24)rmT(who,['dim','# the sandbox is full: press Start over']);
+    else{const msg=RMSG[who][RM.i[who]++%5],id=rmNew([r.main],who);r.k.add(id);r.main=id;rmT(who,['cmd',`git commit -m "${msg}"`],['out',`[main ${H(id)}] ${msg}`]);}
+  }else if(op==='fetch'){rmT(who,['cmd','git fetch']);rmFetch(who);}
+  else if(op==='pull'){
+    rmT(who,['cmd','git pull']);rmFetch(who);
+    if(isAnc(RM.c,r.main,r.om))rmT(who,['out','Already up to date.']);
+    else if(isAnc(RM.c,r.om,r.main)){rmT(who,['out',`Updating ${H(r.main)}..${H(r.om)}`],['ok','Fast-forward']);r.main=r.om;}
+    else{const id=rmNew([r.main,r.om],who);r.k.add(id);r.main=id;rmT(who,['out',"Merge made by the 'ort' strategy."]);}
+  }else if(op==='rebase'){
+    rmT(who,['cmd','git pull --rebase']);rmFetch(who);
+    if(isAnc(RM.c,r.main,r.om))rmT(who,['out','Already up to date.']);
+    else if(isAnc(RM.c,r.om,r.main)){rmT(who,['out',`Updating ${H(r.main)}..${H(r.om)}`],['ok','Fast-forward']);r.main=r.om;}
+    else{
+      const up=closure(r.om),mineAll=[...closure(r.main)].filter(x=>!up.has(x)),mine=mineAll.filter(x=>RM.c[x].p.length===1).sort((a,b)=>a-b);
+      if(RM.c.length+mine.length>24)rmT(who,['dim','# the sandbox is full: press Start over']);
+      else{
+        let base=r.om;const pairs=[];
+        for(const x of mine){const id=rmNew([base],RM.c[x].who);r.k.add(id);pairs.push(H(x)+' → '+H(id));base=id;}
+        r.gh=r.gh||new Set();for(const x of mineAll){r.k.delete(x);r.gh.add(x);}
+        r.main=base;
+        rmT(who,['dim','# replayed '+pairs.join(', ')],['ok','Successfully rebased and updated refs/heads/main.']);
+      }
+    }
+  }else if(op==='push'){
+    rmT(who,['cmd','git push']);
+    if(o.main===r.main)rmT(who,['out','Everything up-to-date']);
+    else if(r.k.has(o.main)&&isAnc(RM.c,r.main,o.main)){
+      const old=o.main;for(const x of closure(r.main))o.k.add(x);o.main=r.main;r.om=r.main;
+      rmT(who,['out','To github.com:team/app.git'],['ok',`   ${H(old)}..${H(r.main)}  main -> main`]);
+    }else{
+      const seen=r.k.has(o.main);
+      rmT(who,['err',` ! [rejected]        main -> main (${seen?'non-fast-forward':'fetch first'})`],['dim',seen?'hint: your main is missing commits that are on origin. Pull first.':'hint: the remote contains work that you do not have locally. Pull first.']);
+    }
+  }
+  rmUI();
+}
+function rmUI(){$('rm-term').innerHTML=termHTML(RM.term);dirty('remote');}
+fig('remote',w=>(w<520?330:300)/w,(g,w,h)=>{
+  // wide: names sit in a left gutter and each graph is centred in its band; the same commit lines up vertically across all three
+  const narrow=w<520,N=RM.c.length,gut=narrow?0:128,padL=gut+(narrow?20:24),padR=narrow?46:60,dx=Math.min(narrow?44:60,(w-padL-padR)/Math.max(1,N-1)),bh=h/3,rr=dx<30?5:7;
+  const WHO={base:T.muted,you:T.accent,mate:T.b2};
+  [['you','Your laptop','local repo'],['org','GitHub','origin'],['mate',"Teammate's laptop",'local repo']].forEach(([key,name,sub],bi)=>{
+    const r=RM[key],top=bi*bh,y0=narrow?top+bh*0.5:top+bh*0.46;
+    if(key==='org'){g.fillStyle=hexA(T.fg,0.035);g.fillRect(0,top,w,bh);}
+    if(bi){g.strokeStyle=T.line;g.lineWidth=1;line(g,0,top,w,top);}
+    if(narrow)label(g,name,0,top+12,'left',key==='org'?T.fg:T.muted,10);
+    else{label(g,name,10,y0-7,'left',key==='org'?T.fg:T.fg,11,600);label(g,sub,10,y0+9,'left',T.muted,10);}
+    const fp=new Set();let x=r.main;while(x!=null){fp.add(x);x=RM.c[x].p.length?RM.c[x].p[0]:null;}
+    const pos=id=>[padL+id*dx,y0+(fp.has(id)?0:20)];
+    g.lineWidth=2.2;g.strokeStyle=hexA(T.fg,0.3);
+    for(const id of r.k){const [x2,y2]=pos(id);for(const p of RM.c[id].p){if(!r.k.has(p))continue;const [x1,y1]=pos(p);edge(g,x1,y1,x2,y2);}}
+    if(r.gh)for(const id of r.gh){const [cx,cy]=pos(id);g.beginPath();g.arc(cx,cy,rr-1,0,TAU);g.setLineDash([2,2]);g.strokeStyle=WHO[RM.c[id].who];g.lineWidth=1.3;g.stroke();g.setLineDash([]);}
+    for(const id of r.k){const [cx,cy]=pos(id);dot(g,cx,cy,rr+1.5,T.panel);dot(g,cx,cy,rr,WHO[RM.c[id].who]);}
+    const [mx,my]=pos(r.main);pill(g,'main',mx,my-rr-12,T.fg,true,false,w);
+    if(r.om!==undefined){const [ox,oy]=pos(r.om);pill(g,'origin/main',ox,oy+rr+12,T.muted,false,true,w);}
+  });
+});
+document.querySelectorAll('[data-rm]').forEach(b=>b.addEventListener('click',()=>{const [who,op]=b.dataset.rm.split(':');rmDo(who,op);}));
+$('rm-reset').addEventListener('click',rmReset);
+rmReset();
+
+/* ================= 4b. PULL REQUEST ================= */
+const PRS=[
+  {cmd:'git switch -c dark-mode',t:'Start a branch for the change, so main stays untouched while you work. So far this is plain Git on your laptop, and GitHub knows nothing about it.',note:'No pull request yet.<br>dark-mode exists only on your laptop.'},
+  {cmd:'git push -u origin dark-mode',t:'After a few commits, push the branch. <code>-u</code> tells Git to remember that your local dark-mode goes with origin\'s. GitHub now has the branch, but nobody has been asked to look at it.',note:'No pull request yet.<br>dark-mode is on GitHub, three commits ahead of main.'},
+  {cmd:'gh pr create --base main\n# or the "Compare & pull request" button',t:'Open a pull request from dark-mode into main. The page shows the combined diff of every commit on the branch, and people watching the repository get a notification.',card:{st:'open',n:3,ck:'run',ckt:'Some checks haven\'t completed yet',rv:'',rvt:'Review required',btn:'blocked'}},
+  {cmd:'# automatic: .github/workflows/test.yml',t:'GitHub Actions starts a fresh virtual machine, checks out what main would look like after the merge, and runs the project\'s tests. A failing check shows a red ✕ against the commit that broke it.',card:{st:'open',n:3,ck:'ok',ckt:'All checks have passed · 3 successful',rv:'',rvt:'Review required: at least 1 approval',btn:'blocked'}},
+  {cmd:'# a teammate: Files changed → Review → Approve',t:'A teammate reads the diff and comments on specific lines. Answering their feedback is just more commits pushed to the same branch, and the pull request updates itself. Then they approve.',card:{st:'open',n:4,ck:'ok',ckt:'All checks have passed · 3 successful',rv:'ok',rvt:'Changes approved',btn:'ready'}},
+  {cmd:'# the green button, or: gh pr merge',t:'GitHub merges dark-mode into main on its own copy, just as <code>git merge</code> would. Everyone else gets the change with their next <code>git pull</code>. The branch has done its job and can be deleted.',card:{st:'merged',n:4,ck:'ok',ckt:'All checks have passed · 3 successful',rv:'ok',rvt:'Changes approved',btn:'done'}}
+];
+function prRender(){
+  const k=+segV('pr-step'),s=PRS[k];
+  $('pr-prev').disabled=k===0;$('pr-next').disabled=k===PRS.length-1;
+  $('pr-cmd').textContent=s.cmd;$('pr-text').innerHTML=s.t;
+  const c=s.card;
+  $('pr-card').innerHTML=!c?`<div class="pr-empty">${s.note}</div>`:
+    `<div class="pr-top"><span class="pr-state ${c.st}">${c.st==='merged'?'Merged':'Open'}</span>Add dark mode <span class="num">#42</span></div>`+
+    `<div class="pr-sub">${c.st==='merged'?'merged':'wants to merge'} ${c.n} commits into main from dark-mode</div>`+
+    `<ul><li><i class="st ${c.ck}"></i>${c.ckt}</li><li><i class="st ${c.rv}"></i>${c.rvt}</li></ul>`+
+    (c.btn==='done'?'<div>Pull request successfully merged and closed.</div><button class="btn ghost" type="button" style="margin-top:10px" disabled>Delete branch</button>':
+      `<button class="btn" type="button" ${c.btn==='ready'?'':'disabled'}>Merge pull request</button>${c.btn==='ready'?'':'<div style="margin-top:8px;color:var(--muted);font-size:.74rem">Merging is blocked</div>'}`);
+}
+function prGo(d){const el=$('pr-step'),k=clamp(+segV('pr-step')+d,0,PRS.length-1);el.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.v===k)));el.dataset.v=String(k);prRender();}
+$('pr-prev').addEventListener('click',()=>prGo(-1));$('pr-next').addEventListener('click',()=>prGo(1));
+seg('pr-step',prRender);prRender();
+
+/* ================= 5. RESET / REVERT ================= */
+const RSM={
+  before:{tip:2,gh:false,rev:false,v:[[3,2],[3,1],[3,1]],t:'C is the latest commit, and it changed <code>app.js</code> from v2 to v3. You\'ve also edited <code>notes.md</code> without staging or committing it.'},
+  soft:{tip:1,gh:true,rev:false,v:[[3,2],[3,1],[2,1]],t:'<code>git reset --soft HEAD~1</code> moves main back to B and touches nothing else. C\'s change, app.js v3, is now staged and ready to commit again, perhaps with a better message.'},
+  mixed:{tip:1,gh:true,rev:false,v:[[3,2],[2,1],[2,1]],t:'<code>git reset HEAD~1</code> (mixed is the default) moves main back to B and resets the staging area to match it. app.js v3 is still on disk, as an unstaged change.'},
+  hard:{tip:1,gh:true,rev:false,lost:true,v:[[2,1],[2,1],[2,1]],t:'<code>git reset --hard HEAD~1</code> puts main, the staging area and your files all back to B. Commit C can still be recovered from the reflog. Your uncommitted notes.md edit can\'t: Git never saw it.'},
+  revert:{tip:3,gh:false,rev:true,v:[[2,2],[2,1],[2,1]],t:'<code>git revert HEAD</code> rewrites nothing. It adds a new commit, R, that applies the opposite of C\'s change. The history now records both what you did and that you undid it. This is the safe undo for commits other people already have.'}
+};
+function rsRead(){setRead('rs-read',RSM[segV('rs-mode')].t);dirty('reset');}
+fig('reset',w=>(w<520?250:230)/w,(g,w,h)=>{
+  const m=RSM[segV('rs-mode')],narrow=w<520,fs=narrow?10:11;
+  const nodes=[['A',1],['B',2],['C',3]];if(m.rev)nodes.push(['R',2]);
+  const x0=24,dx=Math.min(110,(w-60)/3),y=40;
+  g.lineWidth=2.2;
+  for(let i=1;i<nodes.length;i++){const gh=m.gh&&i===2;g.strokeStyle=gh?hexA(T.accent,0.45):T.accent;g.setLineDash(gh?[4,3]:[]);line(g,x0+(i-1)*dx+12,y,x0+i*dx-12,y);}
+  g.setLineDash([]);
+  nodes.forEach(([l,v],i)=>{
+    const x=x0+i*dx,gh=m.gh&&i===2;
+    g.beginPath();g.arc(x,y,12,0,TAU);
+    if(gh){g.fillStyle=T.panel;g.fill();g.setLineDash([3,2]);g.strokeStyle=T.accent;g.lineWidth=1.5;g.stroke();g.setLineDash([]);}
+    else{g.fillStyle=T.accent;g.fill();}
+    label(g,l,x,y+0.5,'center',gh?T.accent:T.panel,11);
+    label(g,gh?'reflog only':'app v'+v,x,y+24,'center',T.muted,9.5);
+  });
+  pill(g,'HEAD → main',x0+m.tip*dx,y-24,T.accent,true,false,w);
+  const top=94,gap=narrow?8:24,cw=(w-2*gap)/3,cH=30,files=['app.js','notes.md'];
+  const names=['Working tree','Staging area','Last commit ('+'ABCR'[m.tip]+')'];
+  g.strokeStyle=T.line;g.lineWidth=1;line(g,0,top-16,w,top-16);
+  for(let ci=0;ci<3;ci++){
+    const x=ci*(cw+gap);label(g,names[ci],x,top,'left',T.muted,narrow?9:10);
+    for(let i=0;i<2;i++){const v=m.v[ci][i],cmp=ci<2?m.v[ci+1][i]:null;card(g,x,top+14+i*(cH+8),cw,cH,files[i],'v'+v,false,cmp!==null&&v!==cmp,ci?T.accent:T.b2,fs);}
+  }
+  if(m.lost)label(g,'✕ notes.md v2 discarded for good',0,top+14+2*(cH+8)+10,'left',T.bad,10);
+});
+seg('rs-mode',rsRead);rsRead();
+
+
+/* ================= 11. REFLOG: lose a commit, then get it back ================= */
+const RL={};
+function rlReset(){
+  const H=rnd(77);const hx=()=>{let s='';for(let i=0;i<7;i++)s+=HEX[H()*16|0];return s;};
+  RL.hx=hx;RL.seq=0;RL.c={};RL.log=[];RL.gone=[];RL.flash=null;RL.hover=null;RL.term=[];
+  const mk=(msg,parent,lane)=>{const id='c'+(RL.seq++);RL.c[id]={id,hash:hx(),msg,parent,lane,born:RL.seq};return id;};
+  const A=mk('Start project',null,0),B=mk('Add login page',A,0),D=mk('Try dark mode',B,1),C=mk('Fix login bug',B,0);
+  RL.refs={main:C,feature:D};RL.head='main';
+  const h=id=>RL.c[id].hash;
+  RL.log=[[h(C),'commit: Fix login bug'],[h(B),'checkout: moving from feature to main'],[h(D),'commit: Try dark mode'],[h(B),'checkout: moving from main to feature'],[h(B),'commit: Add login page'],[h(A),'commit (initial): Start project']];
+  RL.msgs=['Speed up app.js','Add tests','Update README','Tidy CSS','Handle empty input'];RL.mi=0;
+  RL.mk=mk;
+  rlTerm('$ git log --oneline',rlLogLines());
+}
+const rlById=hash=>Object.values(RL.c).find(c=>c.hash===hash&&!RL.gone.includes(c.id));
+function rlReach(){const s=new Set();for(const r of Object.values(RL.refs)){let c=r;while(c&&!s.has(c)){s.add(c);c=RL.c[c].parent;}}return s;}
+function rlDepth(id){let d=0,c=RL.c[id].parent;while(c){d++;c=RL.c[c].parent;}return d;}
+function rlLogLines(){const out=[];let c=RL.refs[RL.head];while(c){out.push(`<span class="warn">${RL.c[c].hash}</span> ${esc(RL.c[c].msg)}`);c=RL.c[c].parent;}return out;}
+function rlTerm(cmd,lines){RL.term=[`<span class="p">${esc(cmd)}</span>`].concat(lines||[]);}
+function rlDo(kind,arg){
+  const tip=RL.refs[RL.head],t=RL.c[tip];
+  if(kind==='commit'){const m=RL.msgs[RL.mi++%RL.msgs.length];const id=RL.mk(m,tip,RL.head==='main'?0:1);RL.refs[RL.head]=id;RL.log.unshift([RL.c[id].hash,'commit: '+m]);
+    rlTerm('$ git commit -m "'+m+'"',[`[${RL.head} <span class="warn">${RL.c[id].hash}</span>] ${esc(m)}`]);RL.flash=id;}
+  else if(kind==='amend'){const m=t.msg+', properly';const id=RL.mk(m,t.parent,t.lane);RL.refs[RL.head]=id;RL.log.unshift([RL.c[id].hash,'commit (amend): '+m]);
+    rlTerm('$ git commit --amend',[`[${RL.head} <span class="warn">${RL.c[id].hash}</span>] ${esc(m)}`,`<span class="dim">${t.hash} is no longer on any branch</span>`]);RL.flash=id;}
+  else if(kind==='reset1'){if(!t.parent)return;RL.refs[RL.head]=t.parent;const p=RL.c[t.parent];RL.log.unshift([p.hash,'reset: moving to HEAD~1']);
+    rlTerm('$ git reset --hard HEAD~1',[`HEAD is now at <span class="warn">${p.hash}</span> ${esc(p.msg)}`,`<span class="dim">${t.hash} is no longer on any branch</span>`]);RL.flash=t.parent;}
+  else if(kind==='switch'){const to=RL.head==='main'?'feature':'main';if(!RL.refs[to])return;RL.log.unshift([RL.c[RL.refs[to]].hash,`checkout: moving from ${RL.head} to ${to}`]);RL.head=to;
+    rlTerm('$ git switch '+to,[`Switched to branch '${to}'`]);RL.flash=RL.refs[to];}
+  else if(kind==='delete'){if(RL.head==='feature'||!RL.refs.feature)return;const f=RL.c[RL.refs.feature];delete RL.refs.feature;
+    rlTerm('$ git branch -D feature',[`Deleted branch feature (was <span class="warn">${f.hash}</span>).`]);}
+  else if(kind==='goto'){const c=rlById(arg);if(!c)return;RL.refs[RL.head]=c.id;RL.log.unshift([c.hash,'reset: moving to '+c.hash]);
+    rlTerm('$ git reset --hard '+c.hash,[`HEAD is now at <span class="warn">${c.hash}</span> ${esc(c.msg)}`,`<span class="ok">back on ${RL.head}</span>`]);RL.flash=c.id;}
+  else if(kind==='gc'){
+    // unreachable commits' reflog entries expire after 30 days; gc then deletes the objects
+    const R=rlReach(),dead=Object.keys(RL.c).filter(id=>!R.has(id)&&!RL.gone.includes(id));
+    const deadH=new Set(dead.map(id=>RL.c[id].hash));RL.log=RL.log.filter(e=>!deadH.has(e[0]));RL.gone.push(...dead);
+    rlTerm('$ git gc   # 30 days later',[dead.length?`<span class="err">deleted ${dead.length} unreachable commit${dead.length>1?'s':''}: ${dead.map(id=>RL.c[id].hash).join(', ')}</span>`:'<span class="dim">nothing unreachable to delete</span>']);}
+  RL.flashT=now();busy('reflog',0.9);rlUI();
+}
+function rlUI(){
+  const R=rlReach();
+  const log=$('rl-log');
+  const tagged=new Set();
+  log.innerHTML=RL.log.slice(0,9).map(([h,a],i)=>{const c=rlById(h),lost=c&&!R.has(c.id)&&!tagged.has(h);if(lost)tagged.add(h);
+    return `<li><button type="button" data-h="${h}" title="git reset --hard ${h}"><span class="h">${h}</span> <span class="r">HEAD@{${i}}</span> ${esc(a)}${lost?'<em>not on any branch</em>':''}</button></li>`;}).join('')+(RL.log.length>9?`<li class="more">… ${RL.log.length-9} older</li>`:'');
+  $('rl-term').innerHTML=RL.term.join('\n');
+  const all=Object.keys(RL.c).filter(id=>!RL.gone.includes(id)),shown=rlLogLines().length;
+  setRead('rl-read',`<span>git log shows <b>${shown}</b></span><span>commits stored <b>${all.length}</b></span><span>reachable from a branch <b>${all.filter(id=>R.has(id)).length}</b></span>`);
+  $('rl-del').disabled=RL.head==='feature'||!RL.refs.feature;
+  $('rl-sw').disabled=!RL.refs.feature;$('rl-sw').textContent='git switch '+(RL.head==='main'?'feature':'main');
+  $('rl-commit').disabled=rlDepth(RL.refs[RL.head])>=6;
+  $('rl-r1').disabled=!RL.c[RL.refs[RL.head]].parent;
+  dirty('reflog');
+}
+fig('reflog',w=>(w<520?250:232)/w,(g,w,h,t)=>{
+  const narrow=w<520,R=rlReach(),ids=Object.keys(RL.c);
+  const yGhost=44,yMain=narrow?124:122,yFeat=yMain+58;
+  const maxD=Math.max(4,...ids.map(rlDepth));const x0=narrow?26:44,dx=Math.min(130,(w-x0-40)/maxD),r=narrow?9:11;
+  // reachable commits sit on their branch's line; everything else floats up into the unreachable band
+  const pos={},slot={};
+  ids.sort((a,b)=>RL.c[a].born-RL.c[b].born).forEach(id=>{const c=RL.c[id],d=rlDepth(id);
+    if(R.has(id)){pos[id]=[x0+d*dx,c.lane?yFeat:yMain];return;}
+    const k=slot[d]||0;slot[d]=k+1;pos[id]=[x0+d*dx+k*Math.min(56,dx*0.5),yGhost,k%2];});
+  const ghosts=ids.filter(id=>!R.has(id));
+  // the band
+  g.fillStyle=hexA(T.muted,0.07);g.fillRect(0,yGhost-r-20,w,2*r+44);
+  label(g,'unreachable',6,yGhost-6,'left',T.muted,narrow?8.5:9.5,600);
+  label(g,ghosts.length?'reflog only':'(empty)',6,yGhost+7,'left',T.muted,narrow?8.5:9.5);
+  // edges
+  ids.forEach(id=>{const c=RL.c[id];if(!c.parent)return;const [x1,y1]=pos[c.parent],[x2,y2]=pos[id];const gone=RL.gone.includes(id),live=R.has(id);
+    g.strokeStyle=gone?hexA(T.bad,0.3):live?(c.lane?T.b2:T.accent):T.muted;g.lineWidth=live?2.2:1.4;g.setLineDash(live?[]:[4,3]);edge(g,x1,y1,x2,y2);g.setLineDash([]);});
+  // nodes
+  const fl=RL.flash&&t-RL.flashT<0.9?RL.flash:null;
+  ids.forEach(id=>{const c=RL.c[id],[x,y]=pos[id],gone=RL.gone.includes(id),live=R.has(id),col=c.lane?T.b2:T.accent;
+    if(fl===id){const k=(t-RL.flashT)/0.9;g.strokeStyle=hexA(col,1-k);g.lineWidth=2;g.beginPath();g.arc(x,y,r+4+k*10,0,TAU);g.stroke();}
+    if(RL.hover===c.hash&&!gone){g.strokeStyle=T.fg;g.lineWidth=2;g.beginPath();g.arc(x,y,r+4,0,TAU);g.stroke();}
+    g.beginPath();g.arc(x,y,r,0,TAU);
+    if(gone){g.fillStyle=T.panel;g.fill();g.strokeStyle=hexA(T.bad,0.55);g.lineWidth=1.2;g.setLineDash([2,2]);g.stroke();g.setLineDash([]);label(g,'✕',x,y+0.5,'center',T.bad,11,700);}
+    else if(live){g.fillStyle=col;g.fill();}
+    else{g.fillStyle=T.panel;g.fill();g.strokeStyle=T.muted;g.lineWidth=1.5;g.setLineDash([3,2]);g.stroke();g.setLineDash([]);}
+    label(g,c.hash,x,pos[id][2]?y-r-9:y+r+11,'center',gone?hexA(T.bad,0.65):live?T.fg:T.muted,narrow?8.5:9.5);
+  });
+  // branch labels at their tips; HEAD fills its branch
+  for(const [name,id] of Object.entries(RL.refs)){const [x,y]=pos[id];const isH=RL.head===name,col=name==='main'?T.accent:T.b2;
+    pill(g,(isH?'HEAD → ':'')+name,x+(narrow?0:6),name==='feature'?y+r+28:y-r-14,col,isH,false,w);}
+});
+$('rl-commit').addEventListener('click',()=>rlDo('commit'));
+$('rl-amend').addEventListener('click',()=>rlDo('amend'));
+$('rl-r1').addEventListener('click',()=>rlDo('reset1'));
+$('rl-sw').addEventListener('click',()=>rlDo('switch'));
+$('rl-del').addEventListener('click',()=>rlDo('delete'));
+$('rl-gc').addEventListener('click',()=>rlDo('gc'));
+$('rl-reset').addEventListener('click',()=>{rlReset();rlUI();});
+$('rl-log').addEventListener('click',e=>{const b=e.target.closest('button[data-h]');if(b)rlDo('goto',b.dataset.h);});
+['pointerover','focusin'].forEach(ev=>$('rl-log').addEventListener(ev,e=>{const b=e.target.closest('button[data-h]');const h=b?b.dataset.h:null;if(h!==RL.hover){RL.hover=h;dirty('reflog');}}));
+['pointerleave','focusout'].forEach(ev=>$('rl-log').addEventListener(ev,()=>{RL.hover=null;dirty('reflog');}));
+rlReset();rlUI();
+
+/* ================= PAGE CHROME: the contents log, section hashes, the rail ================= */
+{
+  const art=$('article'),toc=$('toc');
+  const heads=[...art.querySelectorAll('h2.part, h3')];
+  const text=el=>{const c=el.cloneNode(true);c.querySelectorAll('.sha').forEach(x=>x.remove());return c.textContent.replace(/\s+/g,' ').trim();};
+  toc.innerHTML=heads.map(el=>{
+    const t=text(el),full=sha1(enc.encode(t)),hx=full.slice(0,7),part=el.tagName==='H2',sp=el.querySelector('.sha');
+    if(sp){sp.textContent=hx;sp.title='SHA-1 of this heading: '+full;}
+    return `<li class="${part?'t':''}"><a href="#${el.id}"><span class="s">${hx}</span>${part?`<span class="d">(tag: ${el.id})</span>`:''}<span class="m">${esc(t)}</span></a></li>`;
+  }).join('');
+  const marks=[...toc.children].concat(heads),secs=heads.filter(el=>el.tagName==='H3');
+  let queued=false;
+  function rail(){
+    queued=false;
+    const rem=parseFloat(getComputedStyle(document.documentElement).fontSize)||16,line=innerHeight*0.3,top=art.getBoundingClientRect().top;
+    art.style.setProperty('--prog',Math.max(0,line-top-1.35*rem)+'px');
+    let cur=null;
+    for(const el of marks)el.classList.toggle('seen',el.getBoundingClientRect().top<line);
+    for(const el of secs)if(el.getBoundingClientRect().top<line)cur=el;
+    secs.forEach(el=>el.classList.toggle('here',el===cur));
+  }
+  const ask=()=>{if(!queued){queued=true;requestAnimationFrame(rail);}};
+  addEventListener('scroll',ask,{passive:true});addEventListener('resize',ask);rail();
+}
+
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

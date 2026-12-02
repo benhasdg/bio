@@ -1,0 +1,1076 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Tailscale &amp; WireGuard | Ben Heine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:ital,wdth,wght@0,75..100,400..700;1,75..100,400..700&family=Martian+Mono:wdth,wght@75..112.5,400..700&display=swap">
+<style>
+/* Layout: the page is a route. A sticky route bar runs across the top from "laptop" to "nas", with one stop per part;
+   a packet travels along it as you read. Content is left-aligned on a 64rem frame: prose in a 38rem column, figures
+   breaking out to the full frame on the right. Section headings are set like traceroute lines, with the year in the
+   latency column. One sans family for reading, a wide mono for addresses. */
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{
+  --bg:#EDF0F4; --fg:#0E1726; --muted:#566074; --line:#CDD4DF; --panel:#FFFFFF; --chip:#E2E7EE;
+  --accent:#3A3FD0; --b2:#B8640F; --b3:#8B3FB0; --b4:#16805A; --bad:#BE3328;
+  --accent-t:rgba(58,63,208,.11); --b2-t:rgba(184,100,15,.13); --b3-t:rgba(139,63,176,.12); --b4-t:rgba(22,128,90,.12); --bad-t:rgba(190,51,40,.12);
+  --f-sans:"Instrument Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"Martian Mono",ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0A0F17; --fg:#E4E8F0; --muted:#97A0B2; --line:#252D3B; --panel:#121823; --chip:#1B2230;
+    --accent:#8F94F7; --b2:#F0A04B; --b3:#C48DEB; --b4:#4CC49B; --bad:#F06B5F;
+    --accent-t:rgba(143,148,247,.15); --b2-t:rgba(240,160,75,.15); --b3-t:rgba(196,141,235,.14); --b4-t:rgba(76,196,155,.14); --bad-t:rgba(240,107,95,.15);
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0A0F17; --fg:#E4E8F0; --muted:#97A0B2; --line:#252D3B; --panel:#121823; --chip:#1B2230;
+  --accent:#8F94F7; --b2:#F0A04B; --b3:#C48DEB; --b4:#4CC49B; --bad:#F06B5F;
+  --accent-t:rgba(143,148,247,.15); --b2-t:rgba(240,160,75,.15); --b3-t:rgba(196,141,235,.14); --b4-t:rgba(76,196,155,.14); --bad-t:rgba(240,107,95,.15);
+  color-scheme:dark;
+}
+html{scroll-padding-top:4.5rem}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--f-sans);font-size:1.125rem;line-height:1.6;-webkit-font-smoothing:antialiased}
+main{padding:0 max(16px,env(safe-area-inset-right,0px)) 5rem max(16px,env(safe-area-inset-left,0px))}
+.frame{max-width:64rem;margin:0 auto}
+.frame > :not(figure):not(.wide):not(.route-wrap){max-width:38rem}
+p{margin:0 0 1em}
+strong{font-weight:650}
+a{color:var(--accent);text-underline-offset:.18em}
+code{font-family:var(--f-mono);font-size:.74em;font-variation-settings:"wdth" 87.5;background:var(--chip);padding:.16em .4em;border-radius:4px;overflow-wrap:anywhere}
+
+/* ---------- hero ---------- */
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,27rem);gap:2rem 3rem;align-items:end;padding:clamp(2.5rem,7vw,5rem) 0 2.2rem;max-width:none!important}
+@media (max-width:860px){.hero{grid-template-columns:1fr}}
+h1{font-weight:700;font-stretch:75%;font-variation-settings:"wdth" 75;font-size:clamp(3.8rem,13vw,8.4rem);line-height:.86;letter-spacing:-.035em;margin:0}
+.h1sub{display:block;font-size:.3em;font-stretch:100%;font-variation-settings:"wdth" 100;letter-spacing:-.01em;color:var(--accent);margin-top:.35em;font-weight:600}
+.dek{font-size:clamp(1.15rem,2vw,1.3rem);line-height:1.5;margin:1.4rem 0 0;max-width:36rem;text-wrap:pretty}
+.shell{background:var(--fg);color:var(--bg);border-radius:12px;padding:16px 18px 18px;font:.68rem/1.75 var(--f-mono);font-variation-settings:"wdth" 87.5;box-shadow:0 18px 40px -22px rgba(14,23,38,.55);overflow-x:auto;white-space:pre}
+.shell .p{opacity:.55}
+.shell .err{color:#FF8F84}
+.shell .ok{color:#62D9A6}
+.shell .dim{opacity:.55}
+:root[data-theme="dark"] .shell{background:#1B2230;color:var(--fg)}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .shell{background:#1B2230;color:var(--fg)}}
+
+/* ---------- the route bar (contents + reading progress) ---------- */
+.route-wrap{position:sticky;top:0;z-index:5;margin:0 0 2.5rem;padding:10px 0 8px;background:color-mix(in srgb,var(--bg) 96%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.route{position:relative;display:grid;grid-template-columns:auto repeat(4,minmax(0,1fr)) auto;align-items:start;gap:0;font:500 .62rem/1.2 var(--f-mono);font-variation-settings:"wdth" 87.5}
+.route::before{content:"";position:absolute;left:6px;right:6px;top:6px;height:2px;background:var(--line)}
+.route .fill{position:absolute;left:6px;top:6px;height:2px;width:calc((100% - 12px) * var(--p,0));background:var(--accent)}
+.route .pkt{position:absolute;top:1px;left:calc(6px + (100% - 12px) * var(--p,0));width:12px;height:12px;margin-left:-6px;border-radius:3px;background:var(--accent);box-shadow:0 0 0 3px var(--bg),0 0 12px 2px var(--accent-t)}
+.route a,.route span{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--muted);text-decoration:none;min-width:0;text-align:center}
+.route .end{align-items:flex-start;text-align:left}
+.route .end:last-of-type{align-items:flex-end;text-align:right}
+.route a::before,.route span::before{content:"";width:10px;height:10px;margin-top:2px;border-radius:50%;background:var(--bg);border:2px solid var(--line)}
+.route .end::before{border-radius:2px;background:var(--fg);border-color:var(--fg)}
+.route a.passed::before{border-color:var(--accent);background:var(--accent)}
+.route a.on{color:var(--fg);font-weight:700}
+.route a:hover{color:var(--fg)}
+.route b{font-weight:inherit;white-space:nowrap}
+@media (max-width:520px){.route .end b{display:none}.route{font-size:.56rem}}
+
+/* ---------- part and section headings ---------- */
+.part{display:grid;grid-template-columns:auto 1fr;gap:.1rem 1.1rem;align-items:baseline;margin:6rem 0 1.6rem;padding-top:1.1rem;border-top:2px solid var(--fg);scroll-margin-top:4.5rem;max-width:none!important}
+.part .n{font:600 .8rem var(--f-mono);color:var(--accent);grid-row:span 2;padding-top:.6rem}
+.part h2{margin:0;font-weight:700;font-stretch:75%;font-variation-settings:"wdth" 75;font-size:clamp(2.4rem,7vw,4rem);line-height:.95;letter-spacing:-.025em}
+.part p{margin:.3rem 0 0;color:var(--muted);font-size:1.05rem;max-width:34rem}
+h3{display:flex;align-items:baseline;gap:.7rem;font-weight:650;font-size:1.42rem;line-height:1.25;letter-spacing:-.01em;margin:3.4rem 0 .9rem;text-wrap:balance;scroll-margin-top:4.5rem}
+h3 .yr{margin-left:auto;flex:none;font:500 .66rem var(--f-mono);color:var(--muted);letter-spacing:0;display:flex;align-items:baseline;gap:.6rem}
+h3 .yr::before{content:"";width:3rem;border-bottom:1.5px dotted var(--line)}
+@media (max-width:520px){h3{flex-wrap:wrap;gap:.2rem .7rem}h3 .yr{margin-left:0}h3 .yr::before{display:none}}
+
+/* ---------- figures ---------- */
+figure.fig{margin:2rem 0 2.6rem;padding:clamp(12px,2.4vw,24px);background:var(--panel);border:1px solid var(--line);border-radius:12px}
+canvas{display:block;width:100%;max-width:100%}
+figcaption{margin-top:14px;font-size:.92rem;color:var(--muted);line-height:1.5;max-width:46rem}
+.controls{display:flex;flex-wrap:wrap;gap:10px 12px;margin-top:16px;align-items:center}
+.controls + .controls{margin-top:10px}
+.lab{font-size:.88rem;font-weight:600;color:var(--muted);min-width:7.4em}
+.seg{display:inline-flex;flex-wrap:wrap;padding:3px;gap:2px;background:var(--chip);border-radius:999px}
+.seg button{font:500 .84rem var(--f-sans);padding:.38em .9em;border:0;border-radius:999px;background:transparent;color:var(--muted);cursor:pointer}
+.seg button:hover:not(:disabled){color:var(--fg)}
+.seg button[aria-pressed="true"]{background:var(--panel);color:var(--fg);box-shadow:0 1px 3px rgba(14,23,38,.18)}
+.seg button:disabled{cursor:default;opacity:.5}
+.btn{font:600 .84rem var(--f-sans);padding:.5em 1.05em;border-radius:999px;border:1px solid var(--accent);background:var(--accent);color:#fff;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--fg);border-color:var(--line)}
+.btn:hover:not(:disabled){filter:brightness(1.1)}
+.btn.ghost:hover:not(:disabled){background:var(--chip);filter:none}
+.btn:active:not(:disabled){transform:translateY(1px)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+button:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible,label:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.read{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:12px;font:.68rem/1.7 var(--f-mono);font-variation-settings:"wdth" 87.5;color:var(--muted)}
+.read b{color:var(--fg);font-weight:600}
+.read.prose{display:block;font:1rem/1.55 var(--f-sans);color:var(--fg)}
+.read.prose code{font-size:.74em}
+.read.prose .read{margin-top:8px}
+.term{margin:14px 0 0;padding:12px 14px;background:var(--chip);border-radius:8px;font:.66rem/1.75 var(--f-mono);font-variation-settings:"wdth" 87.5;color:var(--fg);white-space:pre-wrap;word-break:break-word;min-height:6.6em}
+.term .p{color:var(--muted)}
+.term .ok{color:var(--b4)}
+.term .warn{color:var(--b2)}
+.term .err{color:var(--bad)}
+.term .dim{color:var(--muted);font-style:italic}
+textarea{display:block;width:100%;min-height:3.4em;resize:vertical;padding:10px 12px;font:.8rem/1.5 var(--f-mono);color:var(--fg);background:var(--chip);border:1px solid var(--line);border-radius:8px}
+.fh{display:block;font-size:.86rem;font-weight:600;color:var(--muted);margin-bottom:6px}
+pre.code{margin:1.4rem 0 1.6rem;padding:14px 16px;background:var(--chip);border-radius:8px;font:.68rem/1.8 var(--f-mono);font-variation-settings:"wdth" 87.5;overflow-x:auto}
+pre.code.wide{max-width:none}
+pre.code .c{color:var(--muted)}
+pre.code .h{color:var(--accent)}
+pre.code .o{color:var(--b2)}
+pre.code .g{color:var(--b4)}
+/* nested packet layers */
+.lay{position:relative;border:1.5px solid var(--lc,var(--line));border-radius:8px;padding:28px 10px 10px;background:var(--panel);min-width:0}
+.lay + .lay,.row + .lay{margin-top:8px}
+.lay>.lt{position:absolute;top:8px;left:10px;right:10px;font:500 .6rem var(--f-mono);font-variation-settings:"wdth" 87.5;color:var(--lc,var(--muted));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.cell{flex:1 1 7rem;padding:8px 10px;border-radius:5px;background:var(--chip);font:.66rem/1.5 var(--f-mono);font-variation-settings:"wdth" 87.5;word-break:break-all;min-width:0}
+.cell.enc{background:var(--b3-t);color:var(--b3);flex:3 1 12rem}
+.cell.tag{background:var(--b4-t);color:var(--b4);flex:0 1 6rem}
+.cell.hd{background:var(--b2-t);color:var(--b2)}
+.ruler{margin-top:16px}
+.ruler .bar{display:flex;height:26px;border-radius:5px;overflow:hidden;font:600 .56rem/26px var(--f-mono);font-variation-settings:"wdth" 75;color:#fff;text-align:center}
+.ruler .bar i{font-style:normal;white-space:nowrap;overflow:hidden;min-width:3px}
+.ruler .k{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:8px;font:.62rem var(--f-mono);font-variation-settings:"wdth" 87.5;color:var(--muted)}
+.ruler .k i{display:inline-block;width:.8em;height:.8em;border-radius:2px;margin-right:.4em;vertical-align:-.05em}
+/* clickable bytes */
+.bytes{display:flex;flex-wrap:wrap;gap:4px;margin:12px 0 0}
+.bytes button,.bytes span{font:500 .66rem var(--f-mono);font-variation-settings:"wdth" 87.5;padding:.45em .5em;border:1px solid var(--line);border-radius:4px;background:var(--chip);color:var(--fg)}
+.bytes button{cursor:pointer}
+.bytes button.tg{color:var(--b4)}
+.bytes button.fl{border-color:var(--bad);color:var(--bad);background:var(--bad-t)}
+.bytes span{border-color:transparent;background:transparent;color:var(--muted)}
+/* access rules */
+.rules{display:grid;gap:6px;margin:0 0 16px}
+.rules label{display:flex;gap:10px;align-items:flex-start;font:.68rem/1.6 var(--f-mono);font-variation-settings:"wdth" 87.5;padding:8px 12px;border:1px solid var(--line);border-radius:8px;cursor:pointer;background:var(--chip)}
+.rules label.on{border-color:var(--accent);background:var(--accent-t)}
+.rules input{margin-top:.25em;accent-color:var(--accent)}
+.rules b{color:var(--accent);font-weight:600}
+table.acl{margin-bottom:1px;width:100%;border-collapse:collapse;font:.64rem/1.4 var(--f-mono);font-variation-settings:"wdth" 87.5;table-layout:fixed}
+.acl th,.acl td{border:1px solid var(--line);padding:8px 4px;text-align:center;overflow-wrap:anywhere}
+.acl th{background:var(--chip);font-weight:600;color:var(--fg)}
+.acl th small{display:block;color:var(--muted);font-size:.9em;font-weight:400}
+.acl td.y{background:var(--b4-t);color:var(--b4)}
+.acl td.n{color:var(--muted)}
+.acl td.s{background:var(--chip);color:var(--muted)}
+.acl td small{display:block;font-size:.85em;opacity:.85}
+
+/* comparisons: each row is a pair of stacks */
+.versus{margin:1.6rem 0 2.2rem;display:grid;gap:0;border-top:1px solid var(--line)}
+.versus .v{display:grid;grid-template-columns:9rem minmax(0,1fr) minmax(0,1fr);gap:0 1.6rem;padding:1rem 0;border-bottom:1px solid var(--line);font-size:1rem;line-height:1.5}
+.versus .v > *{min-width:0}
+.versus h4{margin:0;font:600 .7rem/1.6 var(--f-mono);font-variation-settings:"wdth" 87.5;color:var(--muted)}
+.versus .v div b{display:block;font-weight:650;margin-bottom:.15rem}
+.versus .v div:last-child b{color:var(--accent)}
+@media (max-width:700px){.versus .v{grid-template-columns:1fr;gap:.5rem}.versus .v div:last-child{padding-left:.9rem;border-left:2px solid var(--accent-t)}}
+.trust{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:1.6rem 0 2rem}
+.trust > div{padding:14px 16px;border-radius:12px;background:var(--panel);border:1px solid var(--line);font-size:.98rem;line-height:1.5}
+.trust > div.no{background:transparent;border-style:dashed}
+.trust h4{margin:0 0 .5rem;font-size:.92rem;font-weight:700}
+.trust ul{margin:0;padding-left:1.1em}
+.trust li{margin-bottom:.3em}
+@media (max-width:700px){.trust{grid-template-columns:1fr}}
+
+/* cheat sheet */
+.cmds{margin:1.4rem 0 2rem;display:grid;grid-template-columns:minmax(0,19rem) minmax(0,1fr);max-width:none!important}
+.cmds dt,.cmds dd{margin:0;padding:.55rem 0;border-bottom:1px solid var(--line);font-size:.98rem;line-height:1.45}
+.cmds dt{font:500 .66rem/2 var(--f-mono);font-variation-settings:"wdth" 87.5;color:var(--accent);padding-right:1rem;overflow-wrap:anywhere}
+.cmds dt.grp,.cmds dd.grp{border-bottom:2px solid var(--fg);padding-top:1.4rem;font:700 .92rem var(--f-sans);color:var(--fg)}
+@media (max-width:560px){.cmds{grid-template-columns:1fr}.cmds dt{border-bottom:0;padding-bottom:0}.cmds dd.grp{display:none}}
+/* history, set as a route of its own */
+.timeline{list-style:none;padding:0;margin:1.4rem 0 2rem;position:relative}
+.timeline::before{content:"";position:absolute;left:3.95rem;top:.9rem;bottom:.9rem;width:2px;background:var(--line)}
+.timeline li{position:relative;display:grid;grid-template-columns:3.2rem 1fr;gap:1.6rem;padding:.5rem 0;font-size:1rem;line-height:1.5}
+.timeline li::before{content:"";position:absolute;left:3.95rem;top:1rem;width:10px;height:10px;margin:-5px 0 0 -4px;border-radius:50%;background:var(--bg);border:2px solid var(--accent)}
+.timeline li.hub::before{border-color:var(--b2);background:var(--b2)}
+.timeline li > *{min-width:0}
+.timeline time{font:600 .7rem/2.3 var(--f-mono);color:var(--accent)}
+.timeline li.hub time{color:var(--b2)}
+footer{margin-top:4rem;padding-top:1rem;border-top:1px solid var(--line);font-size:.86rem;line-height:1.6;color:var(--muted)}
+@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+
+.chk{display:inline-flex;align-items:center;gap:8px;font:500 .8rem var(--f-mono);color:var(--muted);cursor:pointer}
+.chk input{accent-color:var(--accent);margin:0}
+</style>
+<link rel="icon" type="image/png" href="../favicon.png">
+<style>
+.bheine-site-nav{display:flex;align-items:center;gap:.65rem;padding:.55rem 1.25rem;font:500 13px/1.2 system-ui,-apple-system,"Segoe UI",sans-serif;border-bottom:1px solid rgba(128,128,128,.22);position:relative;z-index:50}
+.bheine-site-nav a{color:inherit;text-decoration:none;opacity:.78;transition:opacity .15s}
+.bheine-site-nav a:hover,.bheine-site-nav a:focus-visible{opacity:1;text-decoration:underline;text-underline-offset:3px}
+.bheine-site-nav span{opacity:.4}
+</style>
+</head>
+<body>
+<nav class="bheine-site-nav" aria-label="Site navigation"><a href="/">← bheine.net</a><span aria-hidden="true">·</span><a href="../blog.html">All posts</a></nav>
+<main>
+<div class="frame">
+
+<header class="hero">
+  <div>
+    <h1>Tailscale<span class="h1sub">and WireGuard</span></h1>
+    <p class="dek">Tailscale makes your laptop, your phone and the computer in your closet behave as if they were plugged into one private network, wherever each one really is. This page follows a single packet from the problem, why devices can't simply reach each other, to a network of your own with names, rules and a way out to the internet.</p>
+  </div>
+  <pre class="shell" aria-label="A terminal: ssh to the NAS times out, then succeeds after tailscale up"><span class="p">café $</span> ssh nas
+<span class="err">ssh: connect to host nas port 22:
+     Connection timed out</span>
+<span class="p">café $</span> tailscale up
+<span class="dim">Success.</span>
+<span class="p">café $</span> ssh nas
+<span class="ok">alice@nas:~$</span> <span class="dim"># same command, now it works</span></pre>
+</header>
+
+<div class="route-wrap">
+  <nav class="route" id="route" aria-label="Contents">
+    <span class="end"><b>laptop</b></span>
+    <a href="#reach"><b>Reach</b></a>
+    <a href="#tunnels"><b>Tunnels</b></a>
+    <a href="#meeting"><b>Meeting</b></a>
+    <a href="#network"><b>Network</b></a>
+    <span class="end"><b>nas</b></span>
+    <i class="fill" aria-hidden="true"></i><i class="pkt" aria-hidden="true"></i>
+  </nav>
+</div>
+
+<p>Your laptop and the computer in your closet are both on the internet, and neither can reach the other. The closet machine sits behind a home router that drops anything it didn't ask for. The laptop is at a café behind somebody else's router. You know both exist. The network doesn't.</p>
+<p>Tailscale fixes this by giving every device a private address that works from anywhere, then building small encrypted tunnels directly between devices. Most of the cleverness lies in opening those tunnels through routers that were built to stop exactly that. The set of devices you connect this way is called a <em>tailnet</em>. The bar just above is the route we'll take. It stays with you as you read, and the square on it is our packet.</p>
+
+<header class="part" id="reach"><span class="n">1</span><h2>Reach</h2><p>Why two devices on the internet can't simply talk.</p></header>
+
+<h3>There aren't enough addresses <span class="yr">IPv4 · 1981</span></h3>
+<p>Every device on the internet needs an address so replies know where to go. The original scheme, IPv4, uses 32 bits, which allows about 4.3 billion addresses. That sounded like plenty in 1981. Today a single household can have dozens of connected devices, and the last big blocks were handed out in 2011.</p>
+<p>The stopgap that stuck is <em>network address translation</em>, NAT, described in 1994. Your whole home shares one public address. Inside, each device gets a private one like <code>192.168.1.20</code>, and those can be reused in every home because they never appear on the open internet. The router sits on the border and rewrites addresses as packets pass through.</p>
+<p>It works like the mailroom of a big office building. Outgoing letters leave with the building's street address and a ticket number on the back. When a reply arrives quoting that ticket, the mailroom knows which desk it's for. A letter that quotes no ticket, or one the mailroom never issued, goes in the bin. The router's version of the ticket is a port number, and its record of tickets is the NAT table. Try it, in the order that things actually go wrong:</p>
+<figure class="fig" id="fig-nat">
+  <canvas data-fig="nat" aria-label="A home router with a NAT table between two outside hosts and a NAS on the inside"></canvas>
+  <div class="controls">
+    <button class="btn ghost" id="nat-in0">Friend → NAS</button>
+    <button class="btn" id="nat-out">NAS → Friend</button>
+    <button class="btn ghost" id="nat-in1">Stranger → NAS</button>
+    <button class="btn ghost" id="nat-wait">Wait two minutes</button>
+    <button class="btn ghost" id="nat-reset">Start over</button>
+  </div>
+  <pre class="term" id="nat-term" aria-live="polite"></pre>
+  <figcaption>The label riding on each packet is its source address, which the router rewrites at the border. Start by sending from outside: the router has no entry, so it drops the packet. Then let the NAS send first. Now the entry exists, but it only matches replies from the exact address and port the NAS contacted. Entries expire once a conversation goes quiet; real routers vary in how strict and how patient they are.</figcaption>
+</figure>
+<p>So NAT works like a one-way door, as a side effect. Inside can talk out, and outside can't start a conversation. That's a decent accident for security, and it's the reason you can't just connect to the NAS from the café. The expiry matters too: a tunnel that sits idle loses its entry, which is why tunnelling software sends small <em>keepalive</em> packets to hold the door open.</p>
+<p>The classic fix is <em>port forwarding</em>: tell the router "anything arriving at port 2222 goes to the NAS". It works, but it needs access to the router's settings, it leaves a door open to the entire internet, and it fails outright when your internet provider shares one public address among many customers (<em>carrier-grade NAT</em>), because then the router that matters isn't yours to configure.</p>
+
+<h3>Everything goes through the middle <span class="yr">VPN · 1990s</span></h3>
+<p>The traditional answer is a <em>VPN server</em>: one machine somewhere with a public address, which every device connects out to. Outbound connections pass through NAT without trouble, so everyone can reach the server, and the server relays between them. It's a hub with spokes.</p>
+<p>This works and is easy to reason about, but every packet takes a detour. Two laptops on the same desk talk via a data center on another continent, like two neighbours who can only post letters to each other through a sorting office in another country. Compare it with a <em>mesh</em>, where each device connects straight to each other device:</p>
+<figure class="fig" id="fig-topo">
+  <canvas data-fig="topo" aria-label="Alice, Bob and a server connected either through a distant VPN hub or directly to each other"></canvas>
+  <div class="controls">
+    <span class="lab">Shape</span>
+    <div class="seg" id="tp-mode"><button data-v="hub" aria-pressed="true">hub and spokes</button><button data-v="mesh" aria-pressed="false">mesh</button></div>
+  </div>
+  <div class="controls">
+    <span class="lab">Alice talks to</span>
+    <div class="seg" id="tp-pair"><button data-v="ab" aria-pressed="true">Bob, same office</button><button data-v="as" aria-pressed="false">Server, Frankfurt</button></div>
+  </div>
+  <div class="controls">
+    <span class="lab">Hub server</span>
+    <div class="seg" id="tp-hub"><button data-v="up" aria-pressed="true">up</button><button data-v="down" aria-pressed="false">down</button></div>
+  </div>
+  <div class="read" id="tp-read"></div>
+  <figcaption>Numbers on the lines are illustrative one-way delays in milliseconds. In the hub arrangement every conversation, even between two desks, is a round trip to the hub, and if the hub fails everyone is cut off from everyone. In a mesh the path is as short as the geography allows and nothing is shared.</figcaption>
+</figure>
+<p>A mesh is clearly better. People didn't build one because it's hard. Every pair of devices must find a route through two NATs, agree on encryption keys, and keep working as laptops change networks. The rest of this page is how that gets done.</p>
+
+<header class="part" id="tunnels"><span class="n">2</span><h2>Tunnels</h2><p>Wrapping a private packet inside a public one, and sealing it.</p></header>
+
+<h3>A packet inside a packet <span class="yr">encapsulation</span></h3>
+<p>A tunnel is easier than it sounds. Your computer builds a normal packet addressed to a device on your tailnet, say <code>100.64.0.9</code>. That address doesn't exist on the real internet, so instead of going to the Wi-Fi card, the packet is handed to a virtual network interface that Tailscale installed. Tailscale seals it, puts the sealed bytes inside a different packet addressed to the other device's <em>real</em> public address, and sends that one. It's a letter sealed inside a second envelope, with the outer envelope addressed to wherever the recipient is today. Step through it:</p>
+<figure class="fig" id="fig-enc">
+  <div class="controls" style="margin-top:0"><div class="seg" id="en-step"><button data-v="0" aria-pressed="true">1 your packet</button><button data-v="1" aria-pressed="false">2 seal it</button><button data-v="2" aria-pressed="false">3 wrap in UDP</button><button data-v="3" aria-pressed="false">4 address it</button></div></div>
+  <div id="en-view" style="margin-top:16px"></div>
+  <div class="read prose" id="en-read"></div>
+  <figcaption>The outer packet is what the internet sees. The 203.0.113.x and 198.51.100.x addresses are reserved for examples, standing in for two public addresses. The receiver peels the layers off in reverse order.</figcaption>
+</figure>
+<p>The wrapping costs a little space: a 16-byte WireGuard header, a 16-byte authentication tag, and the outer UDP and IP headers, 60 bytes in all over IPv4 and 80 over IPv6. So Tailscale's virtual interface uses a smaller maximum packet size than a typical network card, an MTU of 1,280 bytes. That number is the smallest packet every IPv6 path must carry, so a full inner packet plus its wrapping still fits through almost any link without being split.</p>
+
+<h3>Sealed, and signed <span class="yr">WireGuard · 2016</span></h3>
+<p>The sealing is done by <em>WireGuard</em>, a small, modern VPN protocol written by Jason Donenfeld and built into Linux in 2020. Its design goal was to be short enough for one person to read all of it: around 4,000 lines of kernel code, against tens or hundreds of thousands of lines for older VPN software. It sends everything as UDP datagrams, and uses a fixed set of well-chosen algorithms instead of letting you configure them.</p>
+<p>Each device has a <em>key pair</em>: a private key that never leaves the device, and a public key that you can hand to anyone. A device on a WireGuard network is, in effect, its public key. Two devices run a one-round-trip handshake to agree fresh session keys, and repeat it every two minutes, so a key stolen later can't unlock traffic recorded earlier. Each packet carries a tag that proves it hasn't been altered, and a counter that is never reused. Change a single bit and the receiver can tell. Try it:</p>
+<figure class="fig" id="fig-crypto">
+  <div id="cr-body">
+    <label class="fh" for="cr-in">Message</label>
+    <textarea id="cr-in" maxlength="48" spellcheck="false">Meet at noon</textarea>
+    <div class="controls">
+      <span class="lab">Receiver's key</span>
+      <div class="seg" id="cr-key"><button data-v="right" aria-pressed="true">the right one</button><button data-v="wrong" aria-pressed="false">someone else's</button></div>
+    </div>
+    <div class="controls">
+      <button class="btn ghost" id="cr-again">Send again</button>
+      <button class="btn ghost" id="cr-replay">Replay the last packet</button>
+    </div>
+    <span class="fh" style="margin-top:16px">On the wire. Click a byte to flip one bit in it.</span>
+    <div class="bytes" id="cr-bytes"></div>
+    <div class="read prose" id="cr-read"></div>
+  </div>
+  <p id="cr-nope" hidden class="read prose">This browser doesn't expose the Web Crypto API for this page, so the live demo can't run here.</p>
+  <figcaption>This uses your browser's real AES-256-GCM encryption, which does the same job as the ChaCha20-Poly1305 that WireGuard uses: it seals the message and appends a 16-byte tag (green). "Send again" bumps the packet counter, so the same message never produces the same bytes twice. "Replay" resends a captured packet unchanged; its tag is valid, but its counter has already been seen.</figcaption>
+</figure>
+<p>When a packet fails the check, WireGuard doesn't answer with an error. It drops the packet and says nothing. To anyone who doesn't hold a valid key, a WireGuard port looks exactly like nothing is listening, which makes scanning for it pointless.</p>
+<p>What WireGuard deliberately leaves out is everything around the tunnel. You write, for each other device, its public key, the addresses it may use, and where on the internet to find it:</p>
+<pre class="code"><span class="c"># /etc/wireguard/wg0.conf, one [Peer] block per other device</span>
+[Interface]
+PrivateKey = <span class="c">&lt;this device's secret&gt;</span>
+Address    = 10.0.0.2/32
+
+[Peer]
+PublicKey  = <span class="c">&lt;the other device's public key&gt;</span>
+AllowedIPs = 10.0.0.1/32
+Endpoint   = <span class="h">198.51.100.7:51820</span>   <span class="c"># has to be reachable!</span></pre>
+<p>That's manageable for two devices. It isn't for twenty. A full mesh of <em>n</em> devices has <em>n</em>(<em>n</em>−1)/2 pairs: 45 for ten devices, 4,950 for a hundred, and each device's file must change whenever any other device changes address. And the <code>Endpoint</code> line assumes the other end has a public address, which is the very problem from part one.</p>
+<p>Tailscale is software that does that bookkeeping: it generates keys, tells every device about every other, keeps the endpoints up to date, and finds a way through the NATs. WireGuard is the engine underneath.</p>
+
+<header class="part" id="meeting"><span class="n">3</span><h2>Meeting</h2><p>How two devices that can't see each other get introduced, and then connected.</p></header>
+
+<h3>A switchboard that never hears the call <span class="yr">control plane</span></h3>
+<p>Devices need something that everyone can reach, so they can find each other. Tailscale runs a <em>coordination server</em> for this. Engineers split networking into a <em>control plane</em>, which decides who may talk to whom and how to find them, and a <em>data plane</em>, which carries the actual traffic. The coordination server is purely control plane. Think of it as a phone book that updates itself: it tells you the number, but it isn't on the line when you call. Step through a new laptop joining:</p>
+<figure class="fig" id="fig-ctrl">
+  <canvas data-fig="ctrl" aria-label="A laptop, a NAS, an identity provider and the coordination server, with messages between them"></canvas>
+  <div class="controls">
+    <span class="lab">Step</span>
+    <div class="seg" id="ct-step"><button data-v="0" aria-pressed="true">1 sign in</button><button data-v="1" aria-pressed="false">2 register</button><button data-v="2" aria-pressed="false">3 get the map</button><button data-v="3" aria-pressed="false">4 connect</button></div>
+  </div>
+  <div class="controls">
+    <span class="lab">Coordination server</span>
+    <div class="seg" id="ct-srv"><button data-v="up" aria-pressed="true">up</button><button data-v="down" aria-pressed="false">down</button></div>
+  </div>
+  <pre class="term" id="ct-term" aria-live="polite"></pre>
+  <div class="read prose" id="ct-read"></div>
+  <figcaption>Walk through the steps with the server up. Then take it down and look at each step again. Joining needs the server. A connection between two devices that already have the map doesn't, for as long as their keys stay valid.</figcaption>
+</figure>
+<p>The "map" in step 3 is the heart of the design. It lists every device you're allowed to reach, with its public key, its tailnet address, the public addresses it was last seen at, and the access rules that apply. Each device then does its own work: it builds tunnels from that list and checks incoming packets against those rules. The server never sees your traffic, because it's never on the path. Device keys do expire, by default after 180 days, at which point the owner signs in again.</p>
+<p>That split also decides what you're trusting Tailscale with, and what you aren't:</p>
+<div class="trust">
+  <div><h4>The coordination server knows, and can change</h4><ul><li>Which devices are in your tailnet, their public keys and tailnet addresses.</li><li>The public addresses they've been seen at, and who signed in.</li><li>Your access rules. It can add or remove devices, expire keys and change the rules.</li></ul></div>
+  <div class="no"><h4>It never has, and can't do</h4><ul><li>Your private keys. They're generated on each device and never leave it.</li><li>Read, alter or carry your traffic.</li><li>If its power over membership worries you, <em>Tailnet Lock</em> makes your own devices sign off on every new member, and Headscale, a community-written server, lets you run the switchboard yourself.</li></ul></div>
+</div>
+
+<h3>Punching a hole <span class="yr">STUN · 2003</span></h3>
+<p>Now both devices have the map and know each other's public address. They still can't connect: if the laptop sends a packet to the NAS's public address, the NAS's router has no entry for it and drops it. That's part one's problem again.</p>
+<p>The trick is a deadlock-breaker. Remember that a router lets replies in once its own side has sent something out. Picture two houses, each with a doorman who only admits visitors the resident has phoned ahead about. If both residents phone each other's doormen at the same moment, each doorman now expects the other's visitor. So if <em>both</em> devices send a packet to the other's public address at about the same time, each router writes an entry. The first packets may get dropped, but by the time the next ones arrive, each router has an entry that matches the other side. Both doors are open. This is called <em>hole punching</em>.</p>
+<p>First, each device must learn its own public address and port, which it can't see from inside. It asks a <em>STUN</em> server, which replies "this is the address I see you at." (Tailscale's relay servers, coming up next, answer STUN too.) Then the coordination server hands that address to the other side. Follow it, and then switch the NAS's router from <em>easy</em> to <em>hard</em>:</p>
+<figure class="fig" id="fig-punch">
+  <canvas data-fig="punch" aria-label="Two devices behind NATs trying to open a direct path using a STUN server and the coordination server"></canvas>
+  <div class="controls">
+    <span class="lab">Step</span>
+    <div class="seg" id="hp-step"><button data-v="0" aria-pressed="true">start</button><button data-v="1" aria-pressed="false">1 ask STUN</button><button data-v="2" aria-pressed="false">2 swap</button><button data-v="3" aria-pressed="false">3 A sends</button><button data-v="4" aria-pressed="false">4 B sends</button></div>
+  </div>
+  <div class="controls">
+    <span class="lab">B's router</span>
+    <div class="seg" id="hp-nat"><button data-v="easy" aria-pressed="true">easy NAT</button><button data-v="hard" aria-pressed="false">hard NAT</button></div>
+  </div>
+  <pre class="term" id="hp-term" aria-live="polite"></pre>
+  <div class="read prose" id="hp-read"></div>
+  <figcaption>The small table under each router is its NAT table. In reality both devices send at the same moment and keep retrying; here they take turns so you can see each router's decision. Addresses are made up.</figcaption>
+</figure>
+<p>Why does a hard NAT break it? An <em>easy</em> NAT (the technical name is endpoint-independent mapping) uses the same public port for a device no matter whom it's talking to, so the port STUN reported is the port the peer can use. A <em>hard</em> NAT (endpoint-dependent, sometimes called symmetric) picks a fresh port for each destination. The port STUN saw was only good for talking to STUN. Packets sent to it from the peer arrive at a port nobody opened.</p>
+<p>Tailscale tries harder than the textbook version. It tries every address a device might have, including private ones for devices on the same network. It asks the router to open a port using the NAT-PMP, PCP or UPnP protocols, if the router supports them. And with one hard NAT it can guess. The hard side opens 256 ports at once by sending from each, and the easy side probes random ports. Thanks to the birthday paradox, the odds of a hit pass 50% after about 175 probes and 98% after about 1,000, roughly ten seconds at a polite 100 probes a second. With a hard NAT on both sides, the guesses multiply past any practical number.</p>
+
+<h3>When the punch fails <span class="yr">DERP relays</span></h3>
+<p>Some networks will never let a direct packet through: hotel Wi-Fi, locked-down offices, two hard NATs facing each other. For them Tailscale keeps a fleet of public relay servers called <em>DERP</em>, for Designated Encrypted Relay for Packets. Each device holds an outbound HTTPS connection to a nearby relay, its "home" relay, which gets through nearly any firewall, and that relay is part of the map.</p>
+<p>The relay forwards sealed WireGuard packets to the device named by the destination public key, like a post office box that forwards envelopes it can't open. It does see who is talking to whom and how much. And the relay is also the starting point. A new connection begins over the relay immediately, so it works from the first packet, while the two devices probe for a direct path in the background. If a probe succeeds, traffic moves over without the app noticing. Pick two networks and watch it settle:</p>
+<figure class="fig" id="fig-path">
+  <canvas data-fig="path" aria-label="Two devices and a relay, with the path traffic takes drawn as a line"></canvas>
+  <div class="controls">
+    <span class="lab">Your network</span>
+    <div class="seg" id="pa-a"><button data-v="open" aria-pressed="false">public IP</button><button data-v="easy" aria-pressed="true">easy NAT</button><button data-v="hard" aria-pressed="false">hard NAT</button><button data-v="blocked" aria-pressed="false">UDP blocked</button></div>
+  </div>
+  <div class="controls">
+    <span class="lab">Their network</span>
+    <div class="seg" id="pa-b"><button data-v="open" aria-pressed="false">public IP</button><button data-v="easy" aria-pressed="false">easy NAT</button><button data-v="hard" aria-pressed="true">hard NAT</button><button data-v="blocked" aria-pressed="false">UDP blocked</button></div>
+    <button class="btn ghost" id="pa-go">Reconnect</button>
+  </div>
+  <div class="read prose" id="pa-read"></div>
+  <figcaption>Amber is the relay path and green is a direct one. Connections start on the relay, probe for a direct path (dashed), and then settle. The round-trip times are illustrative, and the outcomes are simplified, since real networks and routers have many more quirks.</figcaption>
+</figure>
+<p>You can see this on a real tailnet. <code>tailscale status</code> labels each peer <code>direct</code> or <code>relay "fra"</code>, and <code>tailscale ping</code> tells you what it found:</p>
+<pre class="code"><span class="c">$</span> tailscale ping nas
+pong from nas (<span class="h">100.64.0.9</span>) via <span class="o">DERP(fra)</span> in 52ms
+pong from nas (<span class="h">100.64.0.9</span>) via <span class="o">DERP(fra)</span> in 49ms
+pong from nas (<span class="h">100.64.0.9</span>) via <span class="g">203.0.113.5:62001</span> in 24ms   <span class="c"># upgraded to direct</span></pre>
+
+<header class="part" id="network"><span class="n">4</span><h2>Network</h2><p>Names, rules, and reaching things that can't run Tailscale.</p></header>
+
+<h3>100.64, and a name that works <span class="yr">MagicDNS</span></h3>
+<p>Each device gets a tailnet address from <code>100.64.0.0/10</code>, a range reserved in 2012 for carrier-grade NAT that ordinary networks don't use, so it rarely collides with anything. The address stays with the device wherever it goes: the same <code>100.64.0.9</code> at home, at the café and on mobile data. There's an IPv6 range too, <code>fd7a:115c:a1e0::/48</code>.</p>
+<p>Nobody wants to type those, so Tailscale also runs <em>MagicDNS</em>. Each device answers name lookups itself at <code>100.100.100.100</code>, from the map it already holds, so the name of a machine is just its hostname. <code>ssh nas</code> works from anywhere on the tailnet, which is how the terminal at the top of this page ends.</p>
+<pre class="code wide"><span class="c">$</span> tailscale status
+<span class="h">100.64.0.4</span>   laptop   alice@   macOS   -
+<span class="h">100.64.0.9</span>   nas      alice@   linux   active; <span class="g">direct</span> 203.0.113.5:62001
+<span class="h">100.64.0.12</span>  phone    alice@   iOS     idle; <span class="o">relay "fra"</span>
+<span class="h">100.64.0.20</span>  web      tagged   linux   -
+
+<span class="c">$</span> ssh nas   <span class="c"># MagicDNS: nas → 100.64.0.9</span></pre>
+
+<figure class="fig" id="fig-dns">
+  <canvas data-fig="dns" aria-label="A name lookup travelling from an app, through the operating system's resolver, to MagicDNS inside the laptop, and sometimes out to an ordinary DNS server"></canvas>
+  <div class="controls">
+    <span class="lab">Look up</span>
+    <div class="seg" id="dns-q"><button data-v="nas" aria-pressed="true">ssh nas</button><button data-v="fq" aria-pressed="false">ping phone.tail4a2b.ts.net</button><button data-v="web" aria-pressed="false">curl example.com</button></div>
+    <label class="chk"><input type="checkbox" id="dns-on" checked> MagicDNS on</label>
+  </div>
+  <pre class="term" id="dns-term" aria-live="polite"></pre>
+  <div class="read prose" id="dns-read"></div>
+  <figcaption>The blue dot is the question and the green dot is the answer. Tailnet names, short or written out in full under the tailnet's <code>ts.net</code> domain, are answered on the spot from the map. Everything else is passed to the DNS server the laptop would have used without Tailscale. Switch MagicDNS off to see why the short names need it.</figcaption>
+</figure>
+
+<h3>Who may talk to whom <span class="yr">access rules</span></h3>
+<p>A flat network where everything can reach everything is convenient and risky. A tailnet starts that way, with one default rule that allows all traffic, but you can replace it with an allow-list that names who can reach what, written in a policy file. People can be put into groups, and servers can be given tags that say what they are rather than who owns them.</p>
+<p>The rules apply on the receiving device. Because every device gets the map, each one can check incoming packets against it, and anything not explicitly allowed is dropped. Rules are also stateful: if Alice may open a connection to the web server, the replies are allowed back without a rule of their own. Start with only the allow-all rule, then turn it off and build up:</p>
+<figure class="fig" id="fig-acl">
+  <div class="rules" id="acl-rules"></div>
+  <div class="controls" style="margin-top:0">
+    <span class="lab">Port</span>
+    <div class="seg" id="acl-port"><button data-v="22" aria-pressed="true">22 ssh</button><button data-v="443" aria-pressed="false">443 https</button><button data-v="5432" aria-pressed="false">5432 postgres</button></div>
+  </div>
+  <div style="margin-top:14px;overflow-x:auto"><table class="acl" id="acl-tab"></table></div>
+  <span class="fh" style="margin-top:16px">The policy these rules make</span>
+  <pre class="code wide" id="acl-json" style="margin:0"></pre>
+  <figcaption>Read each row as "from" and each column as "to". A green cell means a connection from that device to that one on the chosen port is allowed, and says which rule allows it. Alice is in <code>group:eng</code>, Bob is in <code>group:sales</code>, and the servers carry tags. With no rules at all, nothing can reach anything.</figcaption>
+</figure>
+<p>These are written in Tailscale's original <code>acls</code> syntax. Newer policy files can use <em>grants</em>, which say the same thing in a more general shape and can also hand applications extra permissions, but the idea doesn't change: default deny, explicit allows, checked on the receiving device.</p>
+
+<h3>Subnet routers and exit nodes <span class="yr">routes</span></h3>
+<p>Not everything can run Tailscale. A printer, a smart TV and an old security camera have no way to install it, but they sit on a home network next to a machine that does. That machine can be a <em>subnet router</em>: it announces "I can reach 192.168.1.0/24", and once you approve that, other devices send traffic for those addresses through it.</p>
+<p>The same machine can be an <em>exit node</em>, which announces "I can reach everything". A device that selects it sends all of its internet traffic through the tunnel, and out from there. Websites see the exit node's address instead of the café's, which is a way to use your home connection while travelling.</p>
+<figure class="fig" id="fig-routes">
+  <canvas data-fig="routes" aria-label="A phone connected through an encrypted tunnel to a home server, which then reaches a printer or the internet"></canvas>
+  <div class="controls">
+    <span class="lab">Goal</span>
+    <div class="seg" id="rt-mode"><button data-v="direct" aria-pressed="true">reach the server</button><button data-v="subnet" aria-pressed="false">reach the printer</button><button data-v="exit" aria-pressed="false">browse the web</button></div>
+  </div>
+  <div class="read prose" id="rt-read"></div>
+  <figcaption>The thick line is the encrypted tunnel, which only runs between devices that have Tailscale. Past the home server the traffic travels on ordinary networks, as it would from any machine at home. The address a destination sees is the clue to what happened on the way.</figcaption>
+</figure>
+
+<h3>WireGuard, Tailscale and a classic VPN <span class="yr">not the same</span></h3>
+<p>These get used as synonyms, and they're different layers of the same stack.</p>
+<div class="versus">
+  <div class="v"><h4>engine</h4><div><b>WireGuard</b>A protocol: how to seal packets between two peers whose keys you've exchanged. It's fast and tiny, and it doesn't find peers or open NATs.</div><div><b>Tailscale</b>Software built on WireGuard that adds the rest: sign-in, key distribution, the map, NAT traversal, relays, names and access rules.</div></div>
+  <div class="v"><h4>shape</h4><div><b>Classic VPN</b>Hub and spokes. Traffic goes to a central server first and can then be sent on. Everyone depends on that one machine and its bandwidth.</div><div><b>Tailscale</b>A mesh. Traffic goes straight to the other device whenever the networks allow it, and through a relay only when they don't.</div></div>
+  <div class="v"><h4>purpose</h4><div><b>Consumer VPN service</b>Sends your internet traffic through the company's servers, to hide your address from websites. It connects you to the internet, not to your own things.</div><div><b>Tailscale</b>Connects your own devices to each other. An exit node can imitate the consumer service, but the exit is a machine of yours.</div></div>
+  <div class="v"><h4>exposure</h4><div><b>Port forwarding</b>Opens a hole in the router to the whole internet, for one service, and needs a router you control.</div><div><b>Tailscale</b>Opens nothing. Devices make outbound connections only, and every packet must pass a key check before it's accepted.</div></div>
+</div>
+
+<h3>The commands you'll actually use <span class="yr">cheat sheet</span></h3>
+<dl class="cmds">
+  <dt class="grp">Connect</dt><dd class="grp">&nbsp;</dd>
+  <dt>tailscale up</dt><dd>Connect this device, signing in the first time.</dd>
+  <dt>tailscale down</dt><dd>Disconnect, but stay signed in.</dd>
+  <dt>tailscale status</dt><dd>Every peer, its address, and whether the path is direct or relayed.</dd>
+  <dt>tailscale ip -4</dt><dd>This device's tailnet address. Add a hostname to look up another's.</dd>
+  <dt class="grp">Diagnose</dt><dd class="grp">&nbsp;</dd>
+  <dt>tailscale ping &lt;host&gt;</dt><dd>Ping over the tunnel and report the path, <code>DERP(…)</code> or a direct address.</dd>
+  <dt>tailscale netcheck</dt><dd>Test this network: whether UDP works, whether the NAT is easy or hard, and the latency to each relay.</dd>
+  <dt>tailscale whois &lt;ip&gt;</dt><dd>Which user and device owns an address.</dd>
+  <dt class="grp">Use</dt><dd class="grp">&nbsp;</dd>
+  <dt>tailscale ssh &lt;host&gt;</dt><dd>SSH using tailnet identity instead of key files, if the policy allows it.</dd>
+  <dt>tailscale file cp f.txt &lt;host&gt;:</dt><dd>Send a file to another device (Taildrop).</dd>
+  <dt>tailscale serve 3000</dt><dd>Share a local web service with the tailnet over HTTPS.</dd>
+  <dt>tailscale funnel 3000</dt><dd>Share it with the whole internet. Off by default and controlled by policy.</dd>
+  <dt class="grp">Routes</dt><dd class="grp">&nbsp;</dd>
+  <dt>tailscale set --advertise-routes=192.168.1.0/24</dt><dd>Offer this machine as a subnet router. Approve it in the admin console.</dd>
+  <dt>tailscale set --advertise-exit-node</dt><dd>Offer this machine as an exit node.</dd>
+  <dt>tailscale set --exit-node=&lt;host&gt;</dt><dd>Send all internet traffic through that exit node. Use an empty value to stop.</dd>
+</dl>
+
+<h3>From address shortage to mesh <span class="yr">1994 → today</span></h3>
+<p>Nothing in Tailscale is a new invention. It's a careful assembly of ideas that were each solved separately over thirty years, plus the patient work of making them behave on real, messy networks.</p>
+<ul class="timeline">
+  <li><time>1994</time><span>RFC 1631 describes network address translation as a short-term fix for the shortage of IPv4 addresses.</span></li>
+  <li><time>1996</time><span>RFC 1918 sets aside the private ranges, including <code>10.x.x.x</code> and <code>192.168.x.x</code>, that every home network reuses.</span></li>
+  <li><time>2003</time><span>STUN is published, giving devices behind a NAT a way to ask what address they appear at. Peer-to-peer apps such as Skype were already working around NATs.</span></li>
+  <li><time>2005</time><span>Bryan Ford, Pyda Srisuresh and Dan Kegel publish the paper that describes UDP hole punching in detail.</span></li>
+  <li><time>2011</time><span>The last large blocks of IPv4 addresses are handed out.</span></li>
+  <li><time>2012</time><span>RFC 6598 reserves <code>100.64.0.0/10</code> for carrier-grade NAT. Tailscale later borrows it for tailnet addresses.</span></li>
+  <li class="hub"><time>2016</time><span>Jason Donenfeld releases WireGuard, a VPN protocol small enough to audit.</span></li>
+  <li class="hub"><time>2019</time><span>Tailscale is founded by Avery Pennarun, David Crawshaw, David Carney and Brad Fitzpatrick.</span></li>
+  <li class="hub"><time>2020</time><span>WireGuard is merged into the Linux kernel, in version 5.6.</span></li>
+</ul>
+<p>Underneath the product names, it's the same few ideas from this page: private addresses that only mean something inside a network, a tunnel that wraps a packet in another, keys that act as identities, a switchboard that only makes introductions, and a trick for getting two closed doors to open at the same moment.</p>
+
+<footer>Sandboxes on this page are simplified. Addresses come from the ranges reserved for documentation (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24) and the private and tailnet ranges, and ports, keys and latencies are made up. Only the encryption figure runs real cryptography, using your browser's AES-256-GCM as a stand-in for WireGuard's ChaCha20-Poly1305. Terminal output imitates the Tailscale CLI, trimmed for space. NAT behaviour is described by its two common extremes; real routers fall in between, and Tailscale's actual connection logic has more steps than are shown. Hard-NAT probing figures follow Tailscale's own write-up of its NAT traversal.</footer>
+</div>
+</main>
+
+<script>
+(()=>{
+"use strict";
+const $=id=>document.getElementById(id);
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const TAU=Math.PI*2;
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const lerp=(a,b,t)=>a+(b-a)*t;
+const now=()=>performance.now()/1000;
+function rnd(seed){let s=seed>>>0;return()=>{s=(s+0x6D2B79F5)>>>0;let t=s;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};}
+function hexA(hex,a){hex=(hex||'#888888').replace('#','');if(hex.length===3)hex=hex.split('').map(c=>c+c).join('');const n=parseInt(hex,16);return `rgba(${n>>16&255},${n>>8&255},${n&255},${a})`;}
+const MONO='"Martian Mono", ui-monospace, Menlo, Consolas, monospace';
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* ---------- theme tokens ---------- */
+const T={};const figs=[];
+function readTokens(){const s=getComputedStyle(document.documentElement);for(const k of ['bg','fg','muted','line','panel','chip','accent','b2','b3','b4','bad'])T[k]=s.getPropertyValue('--'+k).trim()||'#888888';figs.forEach(f=>f.dirty=true);}
+readTokens();
+try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',readTokens);}catch(e){}
+new MutationObserver(readTokens).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>figs.forEach(f=>f.dirty=true));
+
+/* ---------- figure framework ---------- */
+// live figures redraw every frame while on screen; the others redraw when marked dirty or busy
+function fig(name,aspect,draw,live){
+  const c=document.querySelector(`canvas[data-fig="${name}"]`);
+  const f={name,c,ctx:c.getContext('2d'),aspect,draw,dirty:true,w:0,h:0,dpr:1,busyUntil:0,live:!!live,vis:true};
+  figs.push(f);new ResizeObserver(()=>resize(f)).observe(c);resize(f);
+  try{new IntersectionObserver(es=>{f.vis=es[es.length-1].isIntersecting;f.dirty=true;}).observe(c);}catch(e){}
+  return f;
+}
+function resize(f){
+  const w=Math.round(f.c.clientWidth);if(!w||w===f.w)return;
+  const a=typeof f.aspect==='function'?f.aspect(w):f.aspect;const h=Math.round(w*a);
+  const d=Math.min(2,window.devicePixelRatio||1);
+  f.c.style.height=h+'px';f.c.width=Math.round(w*d);f.c.height=Math.round(h*d);
+  f.w=w;f.h=h;f.dpr=d;f.dirty=true;
+}
+const byName=n=>figs.find(f=>f.name===n);
+const dirty=(...n)=>n.forEach(x=>{const f=byName(x);if(f)f.dirty=true;});
+function busy(n,dur){const f=byName(n);if(f){f.busyUntil=now()+dur;f.dirty=true;}}
+function loop(ts){
+  const t=ts/1000;
+  for(const f of figs){
+    if(!f.w)continue;
+    if(f.dirty||(f.vis&&(t<f.busyUntil||(f.live&&!reduce)))){
+      const g=f.ctx;g.setTransform(f.dpr,0,0,f.dpr,0,0);g.clearRect(0,0,f.w,f.h);g.save();
+      try{f.draw(g,f.w,f.h,t,f);}catch(e){console.error(f.name,e);}
+      g.restore();f.dirty=false;
+    }
+  }
+  requestAnimationFrame(loop);
+}
+function seg(id,cb){const el=$(id);const on=el.querySelector('[aria-pressed="true"]');if(on)el.dataset.v=on.dataset.v;el.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b||!el.contains(b)||b.disabled)return;el.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));el.dataset.v=b.dataset.v;if(cb)cb(b.dataset.v);});}
+const segV=id=>$(id).dataset.v;
+function setRead(id,html){const e=$(id);if(e._h!==html){e.innerHTML=html;e._h=html;}}
+function line(g,x1,y1,x2,y2){g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.stroke();}
+function dot(g,x,y,r,c){g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,TAU);g.fill();}
+function label(g,txt,x,y,align,col,size,weight){g.font=`${weight||500} semi-condensed ${((size||11)*0.9).toFixed(2)}px ${MONO}`;g.fillStyle=col||T.muted;g.textAlign=align||'center';g.textBaseline='middle';g.fillText(txt,x,y);}
+function rrect(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();}
+function termHTML(L){return L.map(([k,s,who])=>k==='cmd'?`<span class="p">${who?esc(who)+' ':''}$ </span>${esc(s)}`:`<span class="${k}">${esc(s)}</span>`).join('\n');}
+// small line-drawn device glyphs, centred on (x,y), about s pixels tall
+function glyph(g,type,x,y,s,col){
+  g.save();g.strokeStyle=col;g.fillStyle=col;g.lineWidth=Math.max(1.2,s/12);g.lineJoin='round';g.lineCap='round';
+  const u=s/2;
+  if(type==='laptop'){rrect(g,x-u*0.78,y-u*0.72,u*1.56,u*1.05,2);g.stroke();g.beginPath();g.moveTo(x-u,y+u*0.55);g.lineTo(x+u,y+u*0.55);g.lineTo(x+u*0.86,y+u*0.72);g.lineTo(x-u*0.86,y+u*0.72);g.closePath();g.fill();}
+  else if(type==='phone'){rrect(g,x-u*0.48,y-u*0.9,u*0.96,u*1.8,3);g.stroke();line(g,x-u*0.16,y+u*0.62,x+u*0.16,y+u*0.62);}
+  else if(type==='nas'){rrect(g,x-u*0.62,y-u*0.85,u*1.24,u*1.7,2);g.stroke();for(let i=0;i<3;i++){const yy=y-u*0.42+i*u*0.42;line(g,x-u*0.36,yy,x+u*0.12,yy);dot(g,x+u*0.34,yy,u*0.08,col);}}
+  else if(type==='server'){for(let i=0;i<2;i++){const yy=y-u*0.8+i*u*0.88;rrect(g,x-u*0.85,yy,u*1.7,u*0.72,2);g.stroke();dot(g,x-u*0.5,yy+u*0.36,u*0.1,col);line(g,x-u*0.1,yy+u*0.36,x+u*0.55,yy+u*0.36);}}
+  else if(type==='router'){rrect(g,x-u*0.9,y-u*0.05,u*1.8,u*0.75,2);g.stroke();line(g,x-u*0.5,y-u*0.05,x-u*0.7,y-u*0.85);line(g,x+u*0.5,y-u*0.05,x+u*0.7,y-u*0.85);dot(g,x-u*0.45,y+u*0.33,u*0.1,col);dot(g,x-u*0.1,y+u*0.33,u*0.1,col);}
+  else if(type==='globe'){g.beginPath();g.arc(x,y,u*0.82,0,TAU);g.stroke();g.beginPath();g.ellipse(x,y,u*0.36,u*0.82,0,0,TAU);g.stroke();line(g,x-u*0.82,y,x+u*0.82,y);}
+  else if(type==='person'){g.beginPath();g.arc(x,y-u*0.38,u*0.34,0,TAU);g.stroke();g.beginPath();g.arc(x,y+u*0.82,u*0.72,Math.PI*1.12,Math.PI*1.88);g.stroke();}
+  else if(type==='printer'){rrect(g,x-u*0.88,y-u*0.3,u*1.76,u*0.8,2);g.stroke();g.strokeRect(x-u*0.5,y-u*0.85,u,u*0.55);g.strokeRect(x-u*0.5,y+u*0.3,u,u*0.5);}
+  else if(type==='relay'){g.beginPath();g.arc(x,y,u*0.82,0,TAU);g.stroke();line(g,x-u*0.45,y-u*0.2,x+u*0.4,y-u*0.2);line(g,x+u*0.45,y+u*0.2,x-u*0.4,y+u*0.2);
+    g.beginPath();g.moveTo(x+u*0.2,y-u*0.4);g.lineTo(x+u*0.45,y-u*0.2);g.lineTo(x+u*0.2,y);g.stroke();g.beginPath();g.moveTo(x-u*0.2,y);g.lineTo(x-u*0.45,y+u*0.2);g.lineTo(x-u*0.2,y+u*0.4);g.stroke();}
+  g.restore();
+}
+// labelled box centred on (cx,cy); o.icon puts a device glyph on the left and shifts the text right
+function node(g,cx,cy,w,h,t1,t2,col,o){
+  o=o||{};const fs=o.fs||10.5;
+  rrect(g,cx-w/2,cy-h/2,w,h,6);g.fillStyle=o.fill||T.panel;g.fill();
+  if(!o.dash&&col&&col!==T.line){g.fillStyle=hexA(col,0.06);g.fill();}
+  g.strokeStyle=col||T.line;g.lineWidth=o.lw||1.5;if(o.dash)g.setLineDash([4,3]);g.stroke();g.setLineDash([]);
+  let tx=cx;
+  if(o.icon&&w>=104){const s=Math.min(h*0.5,22),ix=cx-w/2+10+s/2;glyph(g,o.icon,ix,cy,s,o.ic||(col===T.line?T.muted:col));tx=cx+(s+8)/2;}
+  if(t2){label(g,t1,tx,cy-h*0.16,'center',o.tc||T.fg,fs,600);label(g,t2,tx,cy+h*0.2,'center',T.muted,fs-1.5);}
+  else label(g,t1,tx,cy+0.5,'center',o.tc||T.fg,fs,600);
+}
+// point a fraction p of the way along a polyline
+function along(pts,p){let L=0;const ls=[];for(let i=1;i<pts.length;i++){const d=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]);ls.push(d);L+=d;}let d=clamp(p,0,1)*L;for(let i=0;i<ls.length;i++){if(d<=ls[i]||i===ls.length-1){const k=ls[i]?clamp(d/ls[i],0,1):1;return [lerp(pts[i][0],pts[i+1][0],k),lerp(pts[i][1],pts[i+1][1],k)];}d-=ls[i];}return pts[pts.length-1];}
+function poly(g,pts){g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.stroke();}
+function cross(g,x,y,col){g.strokeStyle=col;g.lineWidth=2.2;line(g,x-5,y-5,x+5,y+5);line(g,x-5,y+5,x+5,y-5);}
+
+/* ================= 1. NAT ================= */
+const NT={map:false,log:[],pk:null};
+function natUI(){$('nat-term').innerHTML=termHTML(NT.log);dirty('nat');}
+function natReset(){NT.map=false;NT.pk=null;NT.log=[['dim','# The NAS is behind a home router. Try reaching it from outside first.']];natUI();}
+function natGo(act){
+  const t=now();
+  if(act==='out'){
+    const first=!NT.map;NT.map=true;NT.pk={dir:'out',who:0,ok:true,first,t0:t};
+    NT.log=[['cmd','NAS → Friend   192.168.1.20:5000 → 198.51.100.7:443'],['out',(first?'router: new table entry. ':'router: entry already there. ')+'Source rewritten to 203.0.113.9:40001'],['ok','delivered']];
+  }else{
+    const who=act==='in1'?1:0,src=who?'192.0.2.44:9000':'198.51.100.7:443';
+    NT.log=[['cmd',`${who?'Stranger':'Friend'} → router   ${src} → 203.0.113.9:40001`]];
+    let ok=false;
+    if(!NT.map)NT.log.push(['err','no table entry for port 40001: dropped']);
+    else if(who)NT.log.push(['err','entry only accepts replies from 198.51.100.7:443: dropped']);
+    else{ok=true;NT.log.push(['ok','matches the entry: rewritten to 192.168.1.20:5000, delivered']);}
+    NT.pk={dir:'in',who,ok,first:false,t0:t};
+  }
+  busy('nat',2.4);natUI();
+}
+function natWait(){
+  NT.pk=null;
+  NT.log=NT.map?[['dim','# two quiet minutes pass, and nothing is sent either way'],['warn','router: entry for :40001 timed out and was removed'],['dim','# a reply arriving now would be dropped, just like a stranger']]:[['dim','# two quiet minutes pass. The table was already empty.']];
+  NT.map=false;busy('nat',0.3);natUI();
+}
+fig('nat',w=>w<520?0.98:(w>900?0.34:0.44),(g,w,h,t)=>{
+  const narrow=w<520,bw=narrow?80:150,bh=narrow?42:52,rw=narrow?122:206,rh=narrow?84:94;
+  const fr=[bw/2+1,h*(narrow?0.2:0.24)],st=[bw/2+1,h*(narrow?0.8:0.76)],rt=[w/2,h/2],nas=[w-bw/2-1,h/2],fs=narrow?9:11;
+  g.strokeStyle=T.line;g.lineWidth=1.5;line(g,fr[0],fr[1],rt[0],rt[1]);line(g,st[0],st[1],rt[0],rt[1]);line(g,rt[0],rt[1],nas[0],nas[1]);
+  label(g,narrow?'outside':'public internet',1,h*0.5,'left',T.muted,narrow?8.5:9.5);label(g,narrow?'inside':'home network',w-1,h*0.5-bh/2-14,'right',T.muted,narrow?8.5:9.5);
+  const pk=NT.pk,e=pk?(reduce?99:t-pk.t0):0;
+  node(g,fr[0],fr[1],bw,bh,'Friend','198.51.100.7',T.accent,{fs,icon:'laptop'});
+  node(g,st[0],st[1],bw,bh,'Stranger','192.0.2.44',T.b2,{fs,icon:'person'});
+  node(g,nas[0],nas[1],bw,bh,'NAS','192.168.1.20',T.b4,{fs,icon:'nas'});
+  // router with its table
+  rrect(g,rt[0]-rw/2,rt[1]-rh/2,rw,rh,6);g.fillStyle=T.panel;g.fill();g.strokeStyle=T.fg;g.lineWidth=1.5;g.stroke();
+  if(!narrow)glyph(g,'router',rt[0]-rw/2+18,rt[1]-rh/2+18,18,T.fg);label(g,'Router (NAT)',rt[0],rt[1]-rh/2+14,'center',T.fg,fs,600);label(g,'public 203.0.113.9',rt[0],rt[1]-rh/2+28,'center',T.muted,fs-1);
+  const fresh=NT.map&&!(pk&&pk.dir==='out'&&pk.first&&e<0.8);
+  if(fresh){
+    label(g,'public :40001',rt[0],rt[1]+2,'center',T.accent,fs-0.5);label(g,'⇄ 192.168.1.20:5000',rt[0],rt[1]+16,'center',T.accent,fs-0.5);label(g,'only 198.51.100.7:443',rt[0],rt[1]+30,'center',T.muted,fs-1);
+  }else label(g,'(table is empty)',rt[0],rt[1]+18,'center',T.muted,fs-0.5);
+  if(!pk)return;
+  const out=pk.dir==='out',src=out?nas:(pk.who?st:fr),dst=out?fr:nas,col=pk.who?T.b2:T.accent;
+  const p1=clamp(e/0.8,0,1),p2=clamp((e-0.8)/0.8,0,1);
+  let pos;
+  if(p1<1)pos=[lerp(src[0],rt[0],p1),lerp(src[1],rt[1],p1)];
+  else if(pk.ok&&p2<1)pos=[lerp(rt[0],dst[0],p2),lerp(rt[1],dst[1],p2)];
+  else pos=pk.ok?dst:rt;
+  if(!pk.ok&&p1>=1){cross(g,rt[0],rt[1]-rh/2-12,T.bad);label(g,'dropped',rt[0]+12,rt[1]-rh/2-12,'left',T.bad,fs,600);}
+  else if(!(pk.ok&&p2>=1)){
+    dot(g,pos[0],pos[1],6,col);
+    // the header field the router rewrites, shown riding on the packet
+    if(!(pk.ok&&p2>=1)){
+      const before=p1<1,txt=out?(before?'from 192.168.1.20:5000':'from 203.0.113.9:40001'):(before?'to 203.0.113.9:40001':'to 192.168.1.20:5000');
+      g.font=`500 semi-condensed ${((fs-1)*0.9).toFixed(2)}px ${MONO}`;const tw=g.measureText(txt).width+10,tx=clamp(pos[0],tw/2+1,w-tw/2-1),ty=pos[1]-17;
+      rrect(g,tx-tw/2,ty-8,tw,16,4);g.fillStyle=T.panel;g.fill();g.strokeStyle=before?col:T.fg;g.lineWidth=1;g.stroke();
+      label(g,txt,tx,ty+0.5,'center',before?col:T.fg,fs-1);
+    }
+  }
+  if(pk.ok&&p2>=1)label(g,'✓ delivered',dst[0],dst[1]+(out?1:-1)*(bh/2+11),'center',T.b4,fs,600);
+});
+$('nat-in0').addEventListener('click',()=>natGo('in0'));
+$('nat-in1').addEventListener('click',()=>natGo('in1'));
+$('nat-out').addEventListener('click',()=>natGo('out'));
+$('nat-reset').addEventListener('click',natReset);
+$('nat-wait').addEventListener('click',natWait);
+natReset();
+
+/* ================= 2. HUB OR MESH ================= */
+const TPM={ab:{mesh:2,hub:92},as:{mesh:14,hub:86}};
+function tpRead(){
+  const mode=segV('tp-mode'),pair=segV('tp-pair'),down=mode==='hub'&&segV('tp-hub')==='down';
+  const ow=TPM[pair][mode];
+  setRead('tp-read',down?`<span>one-way <b>—</b></span><span>round trip <b>no route</b></span><span>through the hub: <b>yes</b></span>`:`<span>one-way <b>${ow} ms</b></span><span>round trip <b>${ow*2} ms</b></span><span>through the hub: <b>${mode==='hub'?'yes':'no'}</b></span>`);
+  $('tp-hub').querySelectorAll('button').forEach(b=>b.disabled=mode==='mesh');
+  dirty('topo');
+}
+fig('topo',w=>w<520?0.92:0.52,(g,w,h,t)=>{
+  const mode=segV('tp-mode'),pair=segV('tp-pair'),narrow=w<520,down=mode==='hub'&&segV('tp-hub')==='down';
+  const N={a:[.13*w,.36*h],b:[.13*w,.78*h],s:[.58*w,.2*h],hub:[.85*w,.72*h]},dk=pair==='ab'?'b':'s',nw=narrow?66:128,nh=narrow?36:46,fs=narrow?9:11;
+  g.setLineDash([4,3]);g.strokeStyle=T.line;g.lineWidth=1.2;rrect(g,2,.04*h,.27*w,.94*h,8);g.stroke();g.setLineDash([]);
+  label(g,'office',9,.04*h+11,'left',T.muted,9);
+  // all possible links, faint
+  g.strokeStyle=T.line;g.lineWidth=1.2;
+  const links=mode==='hub'?[['a','hub'],['b','hub'],['s','hub']]:[['a','b'],['a','s'],['b','s']];
+  links.forEach(([p,q])=>line(g,N[p][0],N[p][1],N[q][0],N[q][1]));
+  // active path
+  const route=mode==='hub'?['a','hub',dk]:['a',dk],pts=route.map(k=>N[k]);
+  const legs=mode==='hub'?[46,dk==='b'?46:40]:[TPM[pair].mesh];
+  g.strokeStyle=down?T.bad:T.accent;g.lineWidth=2.4;poly(g,down?pts.slice(0,2):pts);
+  (down?legs.slice(0,1):legs).forEach((ms,i)=>{const a=pts[i],b=pts[i+1],mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2;const txt=ms+' ms';g.font=`500 semi-condensed ${(fs*0.9).toFixed(2)}px ${MONO}`;const tw=g.measureText(txt).width+8;rrect(g,mx-tw/2,my-8,tw,16,3);g.fillStyle=T.panel;g.fill();label(g,txt,mx,my+0.5,'center',down?T.bad:T.accent,fs);});
+  node(g,N.a[0],N.a[1],nw,nh,'Alice','laptop',T.accent,{fs,icon:'laptop'});
+  node(g,N.b[0],N.b[1],nw,nh,'Bob','laptop',pair==='ab'?T.accent:T.line,{fs,tc:pair==='ab'?T.fg:T.muted,icon:'laptop'});
+  node(g,N.s[0],N.s[1],nw,nh,'Server','Frankfurt',pair==='as'?T.accent:T.line,{fs,tc:pair==='as'?T.fg:T.muted,icon:'server'});
+  node(g,N.hub[0],N.hub[1],nw+8,nh+4,'VPN hub',down?'down':(mode==='hub'?'far away':'not needed'),down?T.bad:(mode==='hub'?T.b2:T.line),{fs,dash:mode==='mesh',tc:mode==='hub'?T.fg:T.muted,icon:'relay'});
+  // packet
+  const total=down?46:(mode==='hub'?legs[0]+legs[1]:legs[0]),dur=0.5+total*0.012,cyc=dur+0.8,e=reduce?0:t%cyc;
+  const dp=down?pts.slice(0,2):pts;
+  if(!reduce&&e<dur)dot(g,...along(dp,e/dur),6,down?T.bad:T.b2);
+  else if(down){cross(g,N.hub[0]-nw/2-10,N.hub[1]-4,T.bad);}
+},true);
+seg('tp-mode',tpRead);seg('tp-pair',tpRead);seg('tp-hub',tpRead);tpRead();
+
+/* ================= 3. PACKET LAYERS ================= */
+const CIPH=(()=>{const r=rnd(7);let s='';for(let i=0;i<9;i++)s+=(r()*65536|0).toString(16).padStart(4,'0')+' ';return s+'…';})();
+const lay=(title,col,inner)=>`<div class="lay" style="--lc:${col}"><div class="lt">${title}</div>${inner}</div>`;
+const cellH=(txt,cls)=>`<div class="cell ${cls||''}">${txt}</div>`;
+const ENV=[
+  ()=>lay('IP packet · 100.64.0.5 → 100.64.0.9','var(--accent)',lay('TCP · to port 22 (ssh)','var(--muted)',`<div class="row">${cellH('ls -la')}</div>`)),
+  ()=>lay('IP packet · 100.64.0.5 → 100.64.0.9','var(--accent)',`<div class="row">${cellH('sealed: '+CIPH,'enc')}${cellH('tag','tag')}</div>`).replace('IP packet · 100.64.0.5 → 100.64.0.9','Sealed with the session key · headers and all'),
+  ()=>lay('UDP · port 41641 → 41641','var(--b2)',`<div class="row">${cellH('WireGuard header','hd')}${cellH('sealed: '+CIPH,'enc')}${cellH('tag','tag')}</div>`),
+  ()=>lay('IP packet · 203.0.113.5 → 198.51.100.7','var(--fg)',lay('UDP · port 41641 → 41641','var(--b2)',`<div class="row">${cellH('WireGuard header','hd')}${cellH('sealed: '+CIPH,'enc')}${cellH('tag','tag')}</div>`))
+];
+const ENR=[
+  'You run <code>ssh 100.64.0.9</code>. The operating system builds an ordinary packet for that address. <code>100.64.0.9</code> isn\'t a place on the real internet, so the routing table points it at Tailscale\'s virtual interface instead of the Wi-Fi.',
+  'Tailscale looks up the key that belongs to <code>100.64.0.9</code> and seals the <em>entire</em> packet with it, headers included. Someone watching the wire now sees neither the data, nor that it was SSH, nor the address inside.',
+  'The sealed bytes become the payload of a UDP datagram, with a short WireGuard header that says which session it belongs to and gives the packet\'s counter. UDP just sends it, with no handshake, and no retries of its own.',
+  'The datagram gets an ordinary outer IP header addressed to the other device\'s <em>public</em> address. To every router on the way, this is just an unremarkable packet between two internet addresses. At the far end the steps run backwards.'
+];
+function ruler(name,inner){
+  const parts=[['IP',20,'var(--fg)'],['UDP',8,'var(--b2)'],['WG',16,'color-mix(in srgb,var(--b2) 60%,var(--panel))'],['sealed inner packet',inner,'var(--b3)'],['tag',16,'var(--b4)']],tot=parts.reduce((a,p)=>a+p[1],0),ovh=tot-inner;
+  return `<div class="ruler"><span class="fh">${name}: ${inner} bytes inside, ${tot} on the wire, ${Math.round(100*ovh/tot)}% overhead</span><div class="bar">${parts.map(([n,b,c])=>`<i style="flex:${b} 0 0;background:${c};color:var(--panel)" title="${n}: ${b} bytes">${b/tot>0.12?n+' '+b:''}</i>`).join('')}</div></div>`;
+}
+const RULERKEY='<div class="ruler"><div class="k"><span><i style="background:var(--fg)"></i>outer IP 20</span><span><i style="background:var(--b2)"></i>UDP 8</span><span><i style="background:color-mix(in srgb,var(--b2) 60%,var(--panel))"></i>WireGuard header 16</span><span><i style="background:var(--b3)"></i>sealed packet</span><span><i style="background:var(--b4)"></i>tag 16</span></div></div>';
+function enRender(){const k=+segV('en-step');$('en-view').innerHTML=ENV[k]()+(k===3?ruler('One keystroke over SSH',92)+ruler('A full packet',1280)+RULERKEY:'');setRead('en-read',ENR[k]);}
+seg('en-step',enRender);enRender();
+
+/* ================= 4. TAMPER-EVIDENT ENCRYPTION ================= */
+const enc=new TextEncoder(),dec=new TextDecoder();
+const CR={good:null,bad:null,ct:null,iv:null,n:1,flips:new Set(),seq:0,replay:false};
+const hex2=n=>n.toString(16).padStart(2,'0');
+async function crKeys(){
+  const mk=async seed=>{const r=rnd(seed),b=new Uint8Array(32);for(let i=0;i<32;i++)b[i]=r()*256|0;return crypto.subtle.importKey('raw',b,'AES-GCM',false,['encrypt','decrypt']);};
+  CR.good=await mk(41641);CR.bad=await mk(51820);
+}
+async function crSend(){
+  const my=++CR.seq,msg=enc.encode($('cr-in').value),iv=new Uint8Array(12);
+  new DataView(iv.buffer).setUint32(8,CR.n);
+  const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},CR.good,msg));
+  if(my!==CR.seq)return;
+  CR.ct=ct;CR.iv=iv;CR.flips=new Set();CR.replay=false;await crShow(my);
+}
+async function crShow(my){
+  const ct=CR.ct.slice();CR.flips.forEach(i=>{ct[i]^=1;});
+  const key=segV('cr-key')==='right'?CR.good:CR.bad;let res;
+  try{res=['ok',dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:CR.iv},key,ct))];}catch(e){res=['bad'];}
+  if(my!==undefined&&my!==CR.seq)return;
+  if(CR.replay&&res[0]==='ok')res=['replay'];
+  const body=ct.length-16,SHOW=24,parts=[];
+  for(let i=0;i<Math.min(body,SHOW);i++)parts.push(`<button data-i="${i}" class="${CR.flips.has(i)?'fl':''}" aria-label="byte ${i}">${hex2(ct[i])}</button>`);
+  if(body>SHOW)parts.push(`<span>… +${body-SHOW} bytes</span>`);
+  for(let i=body;i<ct.length;i++)parts.push(`<button data-i="${i}" class="tg ${CR.flips.has(i)?'fl':''}" aria-label="tag byte ${i-body}">${hex2(ct[i])}</button>`);
+  $('cr-bytes').innerHTML=parts.join('');
+  const ctr=`<div class="read"><span>packet counter <b>${CR.n}</b></span><span>${body} bytes sealed + 16-byte tag</span><span>bits flipped <b>${CR.flips.size}</b></span></div>`;
+  setRead('cr-read',(res[0]==='ok'?`<b style="color:var(--b4)">✓ Tag checks out.</b> The receiver reads: “${esc(res[1])}”`:res[0]==='replay'?`<b style="color:var(--bad)">✕ Replay rejected.</b> The tag is genuine, but counter ${CR.n} has already been used, so this is a recording of an old packet. Dropped.`:`<b style="color:var(--bad)">✕ Authentication failed.</b> The packet is dropped, and no reply is sent.`)+ctr);
+}
+if(window.crypto&&crypto.subtle){
+  crKeys().then(crSend).catch(()=>{$('cr-body').hidden=true;$('cr-nope').hidden=false;});
+  $('cr-in').addEventListener('input',crSend);
+  $('cr-again').addEventListener('click',()=>{CR.n++;crSend();});
+  $('cr-replay').addEventListener('click',()=>{if(!CR.ct)return;CR.replay=true;crShow(CR.seq);});
+  seg('cr-key',()=>{CR.replay=false;crShow(CR.seq);});
+  $('cr-bytes').addEventListener('click',e=>{const b=e.target.closest('button[data-i]');if(!b)return;CR.replay=false;const i=+b.dataset.i;if(CR.flips.has(i))CR.flips.delete(i);else CR.flips.add(i);crShow(CR.seq);});
+}else{$('cr-body').hidden=true;$('cr-nope').hidden=false;}
+
+/* ================= 5. CONTROL PLANE ================= */
+const CP={laptop:[.16,.8],nas:[.84,.8],coord:[.5,.2],idp:[.14,.2]};
+function ctRender(){
+  const s=+segV('ct-step'),down=segV('ct-srv')==='down',L=[];let txt='';
+  if(s===0){
+    if(down){L.push(['cmd','tailscale up'],['err','cannot reach the coordination server: nothing to sign in to']);txt='With no coordination server, there is nobody to hand your identity to. The device can\'t join.';}
+    else{L.push(['cmd','tailscale up'],['out','To authenticate, visit:'],['out','    https://login.tailscale.com/a/…'],['ok','Success.']);txt='The app opens a browser and you sign in with an account you already have, such as Google, Microsoft, GitHub or Okta. Tailscale never sees a password. Your identity provider vouches for you, and the server records who this device belongs to.';}
+  }else if(s===1){
+    if(down){L.push(['err','cannot register: coordination server unreachable']);txt='The device has a fresh key pair, but nobody to tell about its public half.';}
+    else{L.push(['dim','# on the laptop'],['out','generated key pair: private stays here'],['out','public key  nodekey:5qe…xA='],['out','sending key and endpoints to the coordination server'],['ok','assigned 100.64.0.4']);txt='The device makes a key pair. The private half never leaves it. The public half goes to the coordination server, along with the public addresses the device can see itself at, and the server assigns it a tailnet address.';}
+  }else if(s===2){
+    if(down){L.push(['err','no map received: coordination server unreachable']);txt='Without the server there is no map, so the laptop doesn\'t learn who else is on the tailnet.';}
+    else{L.push(['dim','# map, as sent to the laptop'],['out','peer nas     100.64.0.9    key nodekey:Zx3…Q=='],['out','     endpoints 203.0.113.5:62001, 192.168.1.20:41641'],['out','     relay     fra'],['out','peer phone   100.64.0.12   key nodekey:Lm8…7w=='],['warn','rule  group:eng → nas : 22, 445']);txt='The server replies with the map: every device you may reach, with its public key, tailnet address, the public and private addresses it can be found at, its preferred relay, and the rules that apply. It also tells the NAS about the new laptop.';}
+  }else{
+    L.push(['dim','# now laptop ⇄ nas, directly']);
+    if(down){L.push(['ok','coordination server unreachable, but this laptop already holds the map'],['ok','connected to nas, no server involved']);txt='The map is already in the laptop\'s memory, so tunnels to devices on it keep working, and so do the packets inside. What stops is change: nobody new can join, nothing can be added to the map, and keys can\'t be renewed once they expire.';}
+    else{L.push(['ok','connected to nas'],['out','data flows between the two devices only']);txt='The two devices build a WireGuard tunnel from the map. From now on the coordination server is off the path. It carries none of the traffic and sees none of it.';}
+  }
+  $('ct-term').innerHTML=termHTML(L);setRead('ct-read',txt);busy('ctrl',3);
+}
+fig('ctrl',w=>w<520?0.92:0.44,(g,w,h,t)=>{
+  const s=+segV('ct-step'),down=segV('ct-srv')==='down',narrow=w<520,fs=narrow?9:11,nw=narrow?76:146,nh=narrow?38:50;
+  const P=k=>[CP[k][0]*w,CP[k][1]*h];
+  const nd=Object.fromEntries(Object.keys(CP).map(k=>[k,P(k)]));
+  nd.laptop[0]=Math.max(nd.laptop[0],nw/2+1);nd.idp[0]=Math.max(nd.idp[0],nw/2+1);nd.nas[0]=Math.min(nd.nas[0],w-nw/2-1);
+  const links=[['laptop','coord'],['nas','coord'],['coord','idp']];
+  g.lineWidth=1.3;
+  links.forEach(([a,b])=>{g.strokeStyle=s===3?hexA(T.line,0.5):T.line;g.setLineDash([]);line(g,nd[a][0],nd[a][1],nd[b][0],nd[b][1]);});
+  // direct tunnel
+  if(s===3){g.strokeStyle=T.b4;g.lineWidth=3;line(g,nd.laptop[0],nd.laptop[1],nd.nas[0],nd.nas[1]);label(g,'encrypted tunnel',w/2,nd.laptop[1]-14,'center',T.b4,fs,600);}
+  const ph=reduce?0.5:(t*0.55)%1;
+  const pulse=(a,b,col,both)=>{const A=nd[a],B=nd[b];dot(g,lerp(A[0],B[0],ph),lerp(A[1],B[1],ph),5,col);if(both)dot(g,lerp(B[0],A[0],ph),lerp(B[1],A[1],ph),5,col);};
+  const toCoord=(a,col)=>{ // message heading to the server; stops short when it is down
+    const A=nd[a],C=nd.coord,k=down?Math.min(ph,0.82):ph;dot(g,lerp(A[0],C[0],k),lerp(A[1],C[1],k),5,col);
+  };
+  if(s===0){toCoord('laptop',T.accent);if(!down)pulse('coord','idp',T.b2,true);}
+  else if(s===1)toCoord('laptop',T.accent);
+  else if(s===2){if(!down){pulse('coord','laptop',T.b3);pulse('coord','nas',T.b3);}}
+  else{const A=nd.laptop,B=nd.nas;dot(g,lerp(A[0],B[0],ph),lerp(A[1],B[1],ph),5.5,T.b2);dot(g,lerp(B[0],A[0],ph),lerp(B[1],A[1],ph),5.5,T.accent);}
+  if(down&&s<3){const C=nd.coord;cross(g,C[0]-nw/2-12,C[1],T.bad);}
+  node(g,nd.coord[0],nd.coord[1],nw+14,nh+4,'Coordination','server',down?T.bad:T.fg,{fs,lw:down?2:1.5,icon:'server'});
+  node(g,nd.idp[0],nd.idp[1],nw,nh,'Identity','provider',T.line,{fs,tc:T.muted,icon:'person'});
+  node(g,nd.laptop[0],nd.laptop[1],nw,nh,'Laptop','100.64.0.4',T.accent,{fs,icon:'laptop'});
+  node(g,nd.nas[0],nd.nas[1],nw,nh,'NAS','100.64.0.9',T.b4,{fs,icon:'nas'});
+  if(down)label(g,'down',nd.coord[0],nd.coord[1]+nh/2+12,'center',T.bad,fs,600);
+},true);
+seg('ct-step',ctRender);seg('ct-srv',ctRender);ctRender();
+
+/* ================= 6. HOLE PUNCHING ================= */
+const HPA={A:'203.0.113.5:62001',B:'198.51.100.7:53110'};
+function hpFlows(step,hard){
+  const F=[];
+  if(step===1)F.push({pts:['A','NA','ST'],ok:1,c:'A'},{pts:['B','NB','ST'],ok:1,c:'B'});
+  if(step===2)F.push({pts:['A','NA','CO'],ok:1,c:'A'},{pts:['B','NB','CO'],ok:1,c:'B'});
+  if(step===3)F.push({pts:['A','NA','NB'],ok:0,c:'A'});
+  if(step===4)F.push(hard?{pts:['B','NB','NA'],ok:0,c:'B'}:{pts:['B','NB','NA','A'],ok:1,c:'B'});
+  return F;
+}
+const HPT={at:-9};
+function hpRender(){
+  const s=+segV('hp-step'),hard=segV('hp-nat')==='hard',L=[];let txt='';
+  if(s===0){L.push(['dim','# A (laptop) and B (NAS) each sit behind their own NAT.'],['dim','# Each knows only its private address, not what the internet sees.']);txt='Neither device knows its own public address. The router rewrites it on the way out, and the device never sees the result.';}
+  if(s>=1){L.push(['cmd','A → STUN   10.0.0.4:41641 → stun'],['out','STUN: you look like '+HPA.A],['cmd','B → STUN   192.168.1.20:41641 → stun'],['out','STUN: you look like '+HPA.B]);
+    txt='Each device sends a packet to a STUN server on the public internet. The server reads the source address and port off the packet, as the NAT rewrote them, and reports back. Now each device knows an address that worked <em>for talking to STUN</em>.';}
+  if(s>=2){L.push(['dim','# via the coordination server: A learns '+HPA.B+', B learns '+HPA.A]);txt='The devices pass the addresses on through the coordination server. Each now has a target to aim at. The next step shows what happens when a packet is aimed at an address that nobody has talked to yet.';}
+  if(s>=3){L.push(['cmd','A → B   '+HPA.A+' → '+HPA.B],['err','B\'s NAT: no entry for A: dropped'],['dim','# but A\'s NAT has now written down '+HPA.B]);txt='A\'s packet leaves through its NAT, which writes a table entry, and arrives at B\'s NAT, which has no entry for A and drops it. That looks like a failure. It isn\'t: A\'s NAT has now learned to accept replies from B.';}
+  if(s>=4){
+    if(hard){L.push(['cmd','B → A   198.51.100.7:53947 → '+HPA.A],['err','A\'s NAT: expected source :53110, got :53947: dropped'],['warn','# B\'s NAT picked a new port for this destination. Hole punching failed.']);txt='B\'s packet leaves through its NAT, which is <em>hard</em>: it chose a brand-new public port, 53947, for this destination. A\'s NAT is waiting for a packet from port 53110, so it drops this one. The address STUN reported was only good for STUN. This pair will use a relay, unless Tailscale can guess the right port.';}
+    else{L.push(['cmd','B → A   '+HPA.B+' → '+HPA.A],['ok','A\'s NAT: matches the entry from step 3: delivered'],['ok','both entries exist. A ⇄ B is open.']);txt='B\'s packet leaves through its <em>easy</em> NAT from the same public port as before, 53110, which is exactly where A\'s NAT is expecting traffic from. It matches the entry A wrote in step 3 and is let in. Both doors are open, and the tunnel can start.';}
+  }
+  $('hp-term').innerHTML=termHTML(L);setRead('hp-read',txt);HPT.at=now();busy('punch',3.2);
+}
+fig('punch',w=>w<520?0.86:0.45,(g,w,h,t)=>{
+  const s=+segV('hp-step'),hard=segV('hp-nat')==='hard',narrow=w<520,fs=narrow?9:11,bw=narrow?56:122,bh=narrow?36:48,nw=narrow?66:124;
+  const Y=h*0.6,POS={A:[bw/2+1,Y],NA:[w*0.3,Y],NB:[w*0.7,Y],B:[w-bw/2-1,Y],ST:[w*0.36,h*0.13],CO:[w*0.64,h*0.13]};
+  const pos=Object.fromEntries(Object.entries(POS));
+  g.strokeStyle=T.line;g.lineWidth=1.3;line(g,pos.A[0],Y,pos.NA[0],Y);line(g,pos.NA[0],Y,pos.NB[0],Y);line(g,pos.NB[0],Y,pos.B[0],Y);
+  if(!narrow)label(g,'public internet',w/2,Y+13,'center',T.muted,9.5);
+  // flows from earlier steps are drawn faint; the current step animates
+  const e=reduce?99:now()-HPT.at;
+  const drawFlow=(f,anim)=>{
+    const pts=f.pts.map(k=>pos[k]),col=f.c==='A'?T.accent:T.b2,legs=pts.length-1,dur=0.6*legs,p=anim?clamp(e/dur,0,1):1;
+    g.strokeStyle=anim?hexA(col,0.45):hexA(col,0.28);g.lineWidth=anim?2:1.5;poly(g,pts);
+    const end=pts[pts.length-1];
+    if(p<1)dot(g,...along(pts,p),5.5,col);
+    else if(!f.ok){cross(g,end[0],end[1]-bh/2-9,anim?T.bad:hexA(T.bad,0.35));}
+    else dot(g,end[0],end[1],anim?5.5:3.5,col);
+  };
+  if(s===4)hpFlows(3,hard).forEach(f=>drawFlow(f,false));
+  if(s>=1)hpFlows(s,hard).forEach(f=>drawFlow(f,true));
+  // boxes
+  node(g,pos.ST[0],pos.ST[1],nw+10,bh,'STUN','server',T.line,{fs,tc:T.fg,icon:'server'});
+  node(g,pos.CO[0],pos.CO[1],nw+10,bh,'Coordination','server',T.line,{fs,tc:T.fg,icon:'server'});
+  node(g,pos.A[0],pos.A[1],bw,bh,'A laptop','10.0.0.4',T.accent,{fs,icon:'laptop'});
+  node(g,pos.B[0],pos.B[1],bw,bh,'B NAS',narrow?'.1.20':'192.168.1.20',T.b2,{fs,icon:'nas'});
+  node(g,pos.NA[0],pos.NA[1],nw,bh+6,'NAT','203.0.113.5',T.fg,{fs,icon:'router'});
+  node(g,pos.NB[0],pos.NB[1],nw,bh+6,hard?'hard NAT':'NAT','198.51.100.7',hard?T.bad:T.fg,{fs,icon:'router'});
+  // NAT tables
+  const ty=Y+bh/2+26,tf=narrow?8.5:9.5;
+  const row=(x,i,txt,col)=>label(g,txt,x,ty+i*13,'center',col||T.muted,tf);
+  label(g,'NAT table',pos.NA[0],ty-13,'center',T.fg,tf-0.5,600);label(g,'NAT table',pos.NB[0],ty-13,'center',T.fg,tf-0.5,600);
+  if(s>=1){row(pos.NA[0],0,'STUN → :62001');row(pos.NB[0],0,'STUN → :53110');}
+  if(s>=3)row(pos.NA[0],1,'B → :62001',T.accent);
+  if(s>=4)row(pos.NB[0],1,hard?'A → :53947 (new)':'A → :53110',hard?T.bad:T.b2);
+  if(s>=4)label(g,hard?'✕ punch failed: use a relay':'✓ direct path open',w/2,h-8,'center',hard?T.bad:T.b4,fs,600);
+});
+seg('hp-step',hpRender);seg('hp-nat',hpRender);hpRender();
+
+/* ================= 7. WHICH PATH ================= */
+const PA={t0:-9};
+function paOut(a,b){
+  if(a==='blocked'||b==='blocked')return['relay','UDP is blocked on one side, so no tunnel packet can arrive directly. Traffic stays on the relay, whose HTTPS connection gets through almost anything.'];
+  if(a==='open'||b==='open')return['direct',a==='open'&&b==='open'?'Both devices have public addresses. There is no NAT to punch through.':'The device with a public address accepts packets from anywhere, so the other side only has to send first. A direct path opens at once.'];
+  if(a==='hard'&&b==='hard')return['relay','Each NAT picks a new port for every destination, so neither side can predict where the other will appear. Guessing both ends at once takes far too many tries, and the relay stays in the path.'];
+  if(a==='hard'||b==='hard')return['direct','The hard side picks a new port for each destination, but the easy side can probe many ports until one lands. It takes longer to settle, and usually works.'];
+  return['direct','Both NATs reuse the same port for every destination, so each side can predict the other\'s address. Both send at once and the holes open.'];
+}
+function paRead(restart){
+  const [k,why]=paOut(segV('pa-a'),segV('pa-b'));
+  setRead('pa-read',`<b>${k==='direct'?'Direct path.':'Relayed.'}</b> ${why}<div class="read"><span>round trip <b>${k==='direct'?'~24':'~52'} ms</b></span><span>relay can read the data: <b>no</b></span><span>relay sees: <b>who talks, and how much</b></span></div>`);
+  if(restart){PA.t0=now();busy('path',5);}
+  dirty('path');
+}
+fig('path',w=>w<520?0.8:0.42,(g,w,h,t)=>{
+  const [kind]=paOut(segV('pa-a'),segV('pa-b')),narrow=w<520,fs=narrow?9:11,bw=narrow?72:132,bh=narrow?38:50;
+  const A=[bw/2+1,h*0.72],B=[w-bw/2-1,h*0.72],R=[w/2,h*0.2];
+  const e=reduce?99:now()-PA.t0,phase=e<1.5?'relay':(e<2.9?'probe':(kind==='direct'?'direct':'relay2'));
+  // relay legs are always there
+  const relayCol=phase==='relay'||phase==='relay2'?T.b2:hexA(T.b2,0.3);
+  g.strokeStyle=relayCol;g.lineWidth=phase==='relay'||phase==='relay2'?2.6:1.3;poly(g,[A,R,B]);
+  // direct line
+  if(phase==='probe'){g.setLineDash([5,4]);g.strokeStyle=T.b4;g.lineWidth=1.8;line(g,A[0],A[1],B[0],B[1]);g.setLineDash([]);}
+  else if(phase==='direct'){g.strokeStyle=T.b4;g.lineWidth=3;line(g,A[0],A[1],B[0],B[1]);}
+  else if(phase==='relay2'){g.setLineDash([2,5]);g.strokeStyle=hexA(T.bad,0.5);g.lineWidth=1.5;line(g,A[0],A[1],B[0],B[1]);g.setLineDash([]);cross(g,w/2,A[1],T.bad);}
+  // packets
+  const tt=reduce?0:t;
+  const pk=(pts,col,sp)=>{const p=(tt*sp)%1;dot(g,...along(pts,p),5.5,col);dot(g,...along(pts.slice().reverse(),(p+0.5)%1),5.5,col);};
+  if(phase==='relay'||phase==='relay2')pk([A,R,B],T.b2,0.38);
+  else if(phase==='probe'){const p=(tt*1.1)%1;dot(g,...along([A,B],p),4,T.b4);dot(g,...along([B,A],p),4,T.b4);pk([A,R,B],T.b2,0.38);}
+  else pk([A,B],T.b4,0.8);
+  const st={relay:['starts on the relay',T.b2],probe:['probing for a direct path…',T.b4],direct:['✓ direct',T.b4],relay2:['✕ direct failed: staying on the relay',T.bad]}[phase];
+  label(g,st[0],w/2,h-10,'center',st[1],fs,600);
+  node(g,A[0],A[1],bw,bh,'You',segV('pa-a').replace('open','public IP').replace('blocked','UDP blocked').replace('easy','easy NAT').replace('hard','hard NAT'),T.accent,{fs,icon:'laptop'});
+  node(g,B[0],B[1],bw,bh,'Them',segV('pa-b').replace('open','public IP').replace('blocked','UDP blocked').replace('easy','easy NAT').replace('hard','hard NAT'),T.accent,{fs,icon:'laptop'});
+  node(g,R[0],R[1],bw+22,bh,'DERP relay','Frankfurt',T.b2,{fs,icon:'relay'});
+},true);
+seg('pa-a',()=>paRead(true));seg('pa-b',()=>paRead(true));
+$('pa-go').addEventListener('click',()=>paRead(true));
+paRead(true);
+
+/* ================= 8. ACCESS RULES ================= */
+const ACD=[{n:'alice',sub:'group:eng',g:['eng'],t:[]},{n:'bob',sub:'group:sales',g:['sales'],t:[]},{n:'web',sub:'tag:web',g:[],t:['web']},{n:'db',sub:'tag:db',g:[],t:['db']}];
+const ACR=[
+  {id:1,src:'*',dst:'*:*',ports:'*',txt:'everyone → everyone, any port <span style="color:var(--muted)">(the default “allow all”)</span>'},
+  {id:2,src:'group:eng',dst:'tag:web:22,443',ports:[22,443],txt:'eng → web : 22, 443'},
+  {id:3,src:'tag:web',dst:'tag:db:5432',ports:[5432],txt:'web → db : 5432'},
+  {id:4,src:'group:eng',dst:'tag:db:5432',ports:[5432],txt:'eng → db : 5432'},
+  {id:5,src:'group:sales',dst:'tag:web:443',ports:[443],txt:'sales → web : 443'}
+];
+const ACS=new Set([1]);
+const acHas=(d,sel)=>sel==='*'||(sel.startsWith('group:')&&d.g.includes(sel.slice(6)))||(sel.startsWith('tag:')&&d.t.includes(sel.slice(4)));
+const acDst=r=>r.dst==='*:*'?'*':r.dst.replace(/:[\d,]+$/,'');
+function acRender(){
+  const port=+segV('acl-port');
+  $('acl-rules').innerHTML=ACR.map(r=>`<label class="${ACS.has(r.id)?'on':''}"><input type="checkbox" data-r="${r.id}" ${ACS.has(r.id)?'checked':''}><span><b>rule ${r.id}</b>&nbsp; ${r.txt}</span></label>`).join('');
+  let html='<tr><th>from ↓ · to →</th>'+ACD.map(d=>`<th>${d.n}<small>${d.sub}</small></th>`).join('')+'</tr>';
+  ACD.forEach(a=>{
+    html+=`<tr><th>${a.n}<small>${a.sub}</small></th>`;
+    ACD.forEach(b=>{
+      if(a===b){html+='<td class="s">·</td>';return;}
+      const r=ACR.find(r=>ACS.has(r.id)&&acHas(a,r.src)&&acHas(b,acDst(r))&&(r.ports==='*'||r.ports.includes(port)));
+      html+=r?`<td class="y">✓<small>rule ${r.id}</small></td>`:'<td class="n">✕</td>';
+    });
+    html+='</tr>';
+  });
+  $('acl-tab').innerHTML=html;
+  const on=ACR.filter(r=>ACS.has(r.id));
+  $('acl-json').textContent='{\n  "acls": ['+(on.length?'\n'+on.map(r=>`    {"action": "accept", "src": ["${r.src}"], "dst": ["${r.dst}"]}`).join(',\n')+'\n  ':'')+']\n}';
+}
+$('acl-rules').addEventListener('change',e=>{const c=e.target.closest('input[data-r]');if(!c)return;const id=+c.dataset.r;if(c.checked)ACS.add(id);else ACS.delete(id);acRender();});
+seg('acl-port',acRender);acRender();
+
+/* ================= 9. SUBNET ROUTER AND EXIT NODE ================= */
+const RTM={
+  direct:{to:'100.64.0.9',sees:'100.64.0.4',who:'the phone’s tailnet address',need:'nothing: both are on the tailnet',tgt:'server'},
+  subnet:{to:'192.168.1.50',sees:'192.168.1.9',who:'the home server’s own address on the home network',need:'the home server runs <code>tailscale up --advertise-routes=192.168.1.0/24</code>, and you approve the route',tgt:'printer'},
+  exit:{to:'example.com',sees:'203.0.113.9',who:'your home’s public address, not the café’s',need:'the home server runs <code>tailscale up --advertise-exit-node</code>, you approve it, and the phone selects it',tgt:'web'}
+};
+function rtRender(){
+  const m=segV('rt-mode'),d=RTM[m];
+  setRead('rt-read',`<div class="read"><span>phone sends to <b>${d.to}</b></span><span>the destination sees traffic from <b>${d.sees}</b></span></div><div class="read prose" style="margin-top:6px">That's ${d.who}. <span style="color:var(--muted)">Needs: ${d.need}.</span></div>`);
+  dirty('routes');
+}
+fig('routes',w=>w<520?0.86:0.46,(g,w,h,t)=>{
+  const m=segV('rt-mode'),narrow=w<520,fs=narrow?9:11,nw=narrow?72:140,nh=narrow?38:50,ins=narrow?7:16;
+  const Ph=[nw/2+1,h*0.5],Sv=[w*0.5,h*0.5],Pr=[w-nw/2-ins,h*0.21],Wb=[w-nw/2-ins,h*0.82];
+  const tgt=m==='direct'?Sv:(m==='subnet'?Pr:Wb);
+  // home network frame
+  g.setLineDash([4,3]);g.strokeStyle=T.line;g.lineWidth=1.2;rrect(g,w*0.5-nw/2-8,2,w-(w*0.5-nw/2-8)-2,h*0.62,8);g.stroke();g.setLineDash([]);
+  label(g,'home network 192.168.1.0/24',w*0.5-nw/2,14,'left',T.muted,narrow?8:9.5);
+  // lines
+  g.strokeStyle=T.line;g.lineWidth=1.2;line(g,Sv[0],Sv[1],Pr[0],Pr[1]);line(g,Sv[0],Sv[1],Wb[0],Wb[1]);
+  g.strokeStyle=T.accent;g.lineWidth=3.2;line(g,Ph[0],Ph[1],Sv[0],Sv[1]);
+  label(g,narrow?'tunnel':'encrypted tunnel',(Ph[0]+Sv[0])/2,Ph[1]-14,'center',T.accent,fs,600);
+  if(m!=='direct'){g.strokeStyle=T.fg;g.lineWidth=2;line(g,Sv[0],Sv[1],tgt[0],tgt[1]);label(g,'plain',(Sv[0]+tgt[0])/2+(narrow?-4:10),(Sv[1]+tgt[1])/2+(m==='subnet'?-12:14),'center',T.muted,fs-1);}
+  // packet
+  const pts=m==='direct'?[Ph,Sv]:[Ph,Sv,tgt],cyc=2.1,e=reduce?0:t%cyc;
+  if(!reduce&&e<1.5)dot(g,...along(pts,e/1.5),6,m==='direct'||e/1.5<(Sv[0]-Ph[0])/(Sv[0]-Ph[0]+Math.hypot(tgt[0]-Sv[0],tgt[1]-Sv[1]))?T.accent:T.b2);
+  node(g,Ph[0],Ph[1],nw,nh,'Phone','at a café',T.accent,{fs,icon:'phone'});
+  node(g,Sv[0],Sv[1],nw,nh,'Home server',m==='direct'?'100.64.0.9':(m==='subnet'?'subnet router':'exit node'),m==='direct'?T.accent:T.b2,{fs,lw:2,icon:'server'});
+  node(g,Pr[0],Pr[1],nw,nh,'Printer','192.168.1.50',m==='subnet'?T.fg:T.line,{fs,tc:m==='subnet'?T.fg:T.muted,dash:m!=='subnet',icon:'printer'});
+  node(g,Wb[0],Wb[1],nw,nh,'example.com','the internet',m==='exit'?T.fg:T.line,{fs,tc:m==='exit'?T.fg:T.muted,dash:m!=='exit',icon:'globe'});
+},true);
+seg('rt-mode',rtRender);rtRender();
+
+
+/* ================= MAGICDNS: where a name lookup goes ================= */
+const DN={t0:-9,peers:[['laptop','100.64.0.4'],['nas','100.64.0.9'],['phone','100.64.0.12'],['web','100.64.0.20']]};
+const DNQ={
+  nas:{cmd:'ssh nas',name:'nas',row:1},
+  fq:{cmd:'ping phone.tail4a2b.ts.net',name:'phone.tail4a2b.ts.net',row:2},
+  web:{cmd:'curl example.com',name:'example.com',row:-1}
+};
+function dnCase(){const q=DNQ[segV('dns-q')],on=$('dns-on').checked;
+  // where the query is answered: the local map, the ordinary DNS server, or nowhere
+  const local=on&&q.row>=0,fail=!on&&q.row>=0;return{q,on,local,fail};}
+function dnUI(){
+  const {q,on,local,fail}=dnCase();
+  let L=[['cmd',q.cmd,'alice@laptop']];
+  if(local){const ip=DN.peers[q.row][1];
+    L.push(['dim',`# ${q.name} → asked 100.100.100.100, inside this laptop`],['ok',`${q.name} is ${ip}  (from the map, about 0.1 ms)`]);
+    L.push(q.row===1?['out','alice@nas:~$']:['out',`64 bytes from ${ip}: icmp_seq=1 ttl=64 time=4.1 ms`]);}
+  else if(fail){L.push(['dim','# no MagicDNS: the question goes to the home router, which has never heard of it']);
+    L.push(['err',q.row===1?'ssh: Could not resolve hostname nas: Name or service not known':`ping: ${q.name}: Name or service not known`]);}
+  else{L.push(['dim',`# not a tailnet name: ${on?'100.100.100.100 passes it on to':'the laptop asks'} the usual DNS server`],['ok','example.com is 198.51.100.80  (about 18 ms)'],['out','<!doctype html> …']);}
+  $('dns-term').innerHTML=termHTML(L);
+  setRead('dns-read',local?`The answer never left the laptop. Tailscale's own resolver at <code>100.100.100.100</code> runs inside <code>tailscaled</code> and already holds the map, so it knows every device's address the moment it joins.`
+    :fail?`Without MagicDNS the laptop asks the router at <code>192.168.1.1</code>, as it always would. The router only knows public names and devices on its own network, so <code>${q.name}</code> doesn't exist as far as it's concerned.`
+    :`For a name outside the tailnet, MagicDNS forwards the question to the DNS server the laptop would have used anyway, so ordinary browsing works exactly as before.`);
+  DN.t0=now();busy('dns',reduce?0.1:3.4);
+}
+fig('dns',w=>(w<520?318:232)/w,(g,w,h,t)=>{
+  const {q,on,local,fail}=dnCase(),narrow=w<520,fs=narrow?9:10.5;
+  const nw=narrow?118:Math.min(150,w*0.16),nh=narrow?40:48;
+  let App,Res,Md,Up,Map0;
+  if(!narrow){const y=66;App=[nw/2+18,y];Res=[App[0]+nw+w*0.04,y];Md=[Res[0]+nw+w*0.04,y];Up=[w-nw/2-6,y];Map0=[Md[0]-nw*0.62,y+nh/2+30];}
+  else{const x=nw/2+16;App=[x,54];Res=[x,122];Md=[x,190];Up=[w-nw*0.42-4,122];Map0=[x-nw/2+2,190+nh/2+18];}
+  // laptop frame
+  const fx=4,fy=App[1]-nh/2-26,fw=narrow?nw+24:(Md[0]+nw/2+14),fh=h-fy-4;
+  g.setLineDash([4,3]);g.strokeStyle=T.line;g.lineWidth=1.2;rrect(g,fx,fy,fw,fh,8);g.stroke();g.setLineDash([]);
+  label(g,"alice's laptop",fx+10,fy+13,'left',T.muted,narrow?8.5:9.5,600);
+  // the map, held by tailscaled
+  const rw=narrow?nw-4:nw*1.24,rh=narrow?17:19;
+  label(g,on?'the map, already on this laptop':'MagicDNS switched off',Map0[0],Map0[1]-2,'left',T.muted,narrow?8:9);
+  DN.peers.forEach(([n,ip],i)=>{const y=Map0[1]+8+i*rh,hit=on&&q.row===i;
+    rrect(g,Map0[0],y,rw,rh-3,3);g.fillStyle=hit?hexA(T.b4,0.16):T.chip;g.fill();if(hit){g.strokeStyle=T.b4;g.lineWidth=1.2;g.stroke();}
+    label(g,n,Map0[0]+8,y+(rh-3)/2+0.5,'left',on?(hit?T.fg:T.muted):hexA(T.muted,0.5),narrow?8.5:9.5,hit?700:500);
+    label(g,ip,Map0[0]+rw-8,y+(rh-3)/2+0.5,'right',on?(hit?T.b4:T.muted):hexA(T.muted,0.5),narrow?8.5:9.5);});
+  // links
+  const hops=local?[App,Res,Md]:fail?[App,Res,Up]:on?[App,Res,Md,Up]:[App,Res,Up];
+  g.strokeStyle=T.line;g.lineWidth=1.2;
+  if(!narrow){line(g,App[0],App[1],Up[0],Up[1]);}
+  else{line(g,App[0],App[1],Md[0],Md[1]);line(g,Res[0],Res[1],Up[0],Up[1]);line(g,Md[0],Md[1],Up[0],Up[1]);}
+  g.strokeStyle=T.fg;g.lineWidth=2;for(let i=1;i<hops.length;i++)line(g,hops[i-1][0],hops[i-1][1],hops[i][0],hops[i][1]);
+  if(!narrow){const xL=fw+fx;label(g,'leaves the laptop',xL+(Up[0]-nw/2-xL)/2,App[1]-14,'center',hexA(T.muted,(local)?0.45:1),fs-1.5);}
+  // packet: the question goes out, the answer (or a failure) comes back
+  const Tq=local?1.0:1.5,Tp=local?0.35:0.5,Ta=Tq,e=reduce?99:(t-DN.t0)%(Tq+Tp+Ta+1.4);
+  if(e<Tq){dot(g,...along(hops,e/Tq),6,T.accent);}
+  else if(e<Tq+Tp){const end=hops[hops.length-1];g.strokeStyle=fail?T.bad:T.b4;g.lineWidth=2;g.beginPath();g.arc(end[0],end[1],nh*0.55+((e-Tq)/Tp)*8,0,TAU);g.globalAlpha=1-(e-Tq)/Tp;g.stroke();g.globalAlpha=1;}
+  else if(e<Tq+Tp+Ta){if(!fail)dot(g,...along(hops.slice().reverse(),(e-Tq-Tp)/Ta),6,T.b4);else{const p=along(hops.slice().reverse(),Math.min(1,(e-Tq-Tp)/Ta));cross(g,p[0],p[1],T.bad);}}
+  // nodes
+  const lit=p=>hops.includes(p);
+  node(g,App[0],App[1],nw,nh,q.cmd.split(' ')[0],'the app',T.fg,{fs,icon:'laptop',tc:T.fg});
+  node(g,Res[0],Res[1],nw,nh,'OS resolver','asks '+(on?'100.100.100.100':'192.168.1.1'),T.fg,{fs});
+  node(g,Md[0],Md[1],nw,nh,'MagicDNS','100.100.100.100',on?T.accent:T.line,{fs,lw:on?2:1.2,dash:!on,tc:on?T.fg:T.muted});
+  node(g,Up[0],Up[1],nnarrow(nw,narrow),nh,narrow?'usual DNS':'Usual DNS server',on||!fail?'router or ISP':'192.168.1.1',lit(Up)?(fail?T.bad:T.fg):T.line,{fs,icon:'globe',dash:!lit(Up),tc:lit(Up)?T.fg:T.muted});
+  // the name being asked about, riding along
+  const lab=q.name.length>16&&narrow?q.name.slice(0,14)+'…':q.name;
+  if(e<Tq){const p=along(hops,e/Tq);label(g,lab+' ?',p[0],p[1]-14,'center',T.accent,fs-0.5,600);}
+  else if(e>Tq+Tp&&e<Tq+Tp+Ta&&!fail){const p=along(hops.slice().reverse(),(e-Tq-Tp)/Ta);label(g,local?DN.peers[q.row][1]:'198.51.100.80',p[0],p[1]+15,'center',T.b4,fs-0.5,600);}
+},true);
+function nnarrow(nw,narrow){return narrow?nw*0.82:nw;}
+seg('dns-q',dnUI);$('dns-on').addEventListener('change',dnUI);dnUI();
+
+/* ================= ROUTE BAR: contents + reading progress ================= */
+{
+  const route=$('route'),wrap=route.parentElement,stops=[...route.querySelectorAll('a')],parts=stops.map(a=>document.querySelector(a.getAttribute('href')));
+  let q=false;
+  function upd(){
+    q=false;
+    const line=innerHeight*0.35,y=scrollY+line,docY=el=>el.getBoundingClientRect().top+scrollY;
+    const rr=route.getBoundingClientRect(),W=rr.width-12;
+    const xs=[0].concat(stops.map(a=>{const r=a.getBoundingClientRect();return (r.left+r.width/2-rr.left-6)/W;}),[1]);
+    const A=[docY(wrap)+wrap.offsetHeight].concat(parts.map(docY),[Math.max(docY(parts[parts.length-1])+1,document.documentElement.scrollHeight-innerHeight+line)]);
+    let f=0;
+    if(y>=A[A.length-1])f=1;
+    else for(let i=0;i<A.length-1;i++)if(y>=A[i]&&y<A[i+1]){f=xs[i]+(xs[i+1]-xs[i])*(y-A[i])/(A[i+1]-A[i]);break;}
+    route.style.setProperty('--p',clamp(f,0,1).toFixed(4));
+    let cur=-1;stops.forEach((a,k)=>{const p=y>=A[k+1];a.classList.toggle('passed',p);if(p)cur=k;});
+    stops.forEach((a,k)=>{a.classList.toggle('on',k===cur);if(k===cur)a.setAttribute('aria-current','location');else a.removeAttribute('aria-current');});
+  }
+  const ask=()=>{if(!q){q=true;requestAnimationFrame(upd);}};
+  addEventListener('scroll',ask,{passive:true});addEventListener('resize',ask);
+  if(document.fonts&&document.fonts.ready)document.fonts.ready.then(ask);
+  upd();
+}
+
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
