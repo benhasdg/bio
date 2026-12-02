@@ -22,7 +22,6 @@ The soft, gloopy side of the game. The page is a lumpy island with scalloped gra
 - **Shapes:** uneven "blob" corners everywhere. Dates, the sidebar and block quotes are the game's black dialogue boxes with dotted lime borders. The mascot in the masthead is `img/tv.svg`.
 - **Animation:** the title bounces in once, the TV bobs, buttons squish like jelly on hover with a blinking pointer, and the background scrolls. The goo drips, dialogue boxes morph between lumpy shapes, headings sway, and sections squash in on load. All of it stops under `prefers-reduced-motion`.
 - **Day / space mode:** a toggle in the nav (`js/theme.js`). A small inline script in each page's `<head>` applies the saved choice, or the system setting, before the page paints.
-- **Get twisted:** the nav's "get twisted" link fills the viewport with a heavy WebGL shader (`js/twist.js`: kaleidoscope, domain-warped noise and a 96-step fractal fold at full device resolution) under pulsing CSS rings, with the page content layered on top. Resolution steps down automatically on GPUs that can't hold about 20 fps. It is never remembered, so a reload turns it off. Visitors with reduced motion get it at under a third of the speed rather than a still frame; software renderers and GPUs that would take over 1.5 s a frame get a CSS pinwheel instead. Tuning constants are at the top of `js/twist.js`.
 - Design tokens live in `css/shared.css` under `:root`.
 
 ## Project structure
@@ -82,7 +81,7 @@ When adding an article:
 
 1. Create a new `news/YYYY-article-slug.html` file.
 2. Add related images/video under `news/assets/`.
-3. Add the post to `blog.html`, and to the Recent posts list in `index.html` (keep it at four).
+3. Add the post to `blog.html`, and to the Posts list in `index.html`.
 4. Test image paths and theme/lightbox behavior locally.
 
 More detailed article instructions are in `.agent/workflows/publish-article.md`.
