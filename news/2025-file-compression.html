@@ -314,10 +314,11 @@ ol.bsteps li.now b,ol.bsteps li.now i{color:var(--accent);font-weight:600}
 .bheine-site-nav a{color:inherit;text-decoration:none;opacity:.78;transition:opacity .15s}
 .bheine-site-nav a:hover,.bheine-site-nav a:focus-visible{opacity:1;text-decoration:underline;text-underline-offset:3px}
 .bheine-site-nav span{opacity:.4}
+.bheine-site-nav time{margin-left:auto;opacity:.68}
 </style>
 </head>
 <body>
-<nav class="bheine-site-nav" aria-label="Site navigation"><a href="/">← bheine.net</a><span aria-hidden="true">·</span><a href="../blog.html">All posts</a></nav>
+<nav class="bheine-site-nav" aria-label="Site navigation"><a href="/">← bheine.net</a><span aria-hidden="true">·</span><a href="../blog.html">All posts</a><time datetime="2025-12-09">Tuesday, December 9, 2025</time></nav>
 <div class="page">
 
 <header class="hero">
@@ -1136,7 +1137,7 @@ const proseSample='A zip file is a small miracle you stopped noticing. The same 
 const samples={
   prose:()=>proseSample,
   song:()=>Array(5).fill('Row, row, row your boat,\ngently down the stream.\nMerrily, merrily, merrily, merrily,\nlife is but a dream.').join('\n\n'),
-  log:()=>Array.from({length:14},(_,i)=>`{"ts":"2026-11-10T09:${String(14+i).padStart(2,'0')}:0${i%10}Z","level":"info","msg":"request served","path":"/api/items/${100+i*7}","status":200,"ms":${12+(i*37)%90}}`).join('\n'),
+  log:()=>Array.from({length:14},(_,i)=>`{"ts":"2025-12-04T09:${String(14+i).padStart(2,'0')}:0${i%10}Z","level":"info","msg":"request served","path":"/api/items/${100+i*7}","status":200,"ms":${12+(i*37)%90}}`).join('\n'),
   rand:()=>{const a='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/',r=new Uint8Array(600);crypto.getRandomValues(r);return[...r].map(x=>a[x&63]).join('')}
 };
 function applyRatio(){

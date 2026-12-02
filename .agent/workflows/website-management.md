@@ -27,7 +27,7 @@ This workflow documents how to manage, edit, and publish content to this persona
 │   ├── theme-toggle.js     # Dark/light theme toggle (all pages)
 │   └── lightbox.js         # Image click-to-zoom (article pages)
 ├── news/                   # News articles directory
-│   ├── 2026-kitchen-renovation.html
+│   ├── 2022-kitchen-renovation.html
 │   ├── 2020-patio-project.html
 │   └── assets/            # Images and media for articles
 │       ├── kitchenrenoimages/

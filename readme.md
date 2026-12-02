@@ -39,7 +39,7 @@ The soft, gloopy side of the game. The page is a lumpy island with scalloped gra
 │   └── lightbox.js                # Article image lightbox behavior
 ├── news/
 │   ├── 2020-patio-project.html
-│   ├── 2026-kitchen-renovation.html
+│   ├── 2022-kitchen-renovation.html
 │   └── assets/                    # Article media
 └── .agent/workflows/              # Editing/deploy workflow notes
 ```
@@ -68,11 +68,17 @@ Article files live in `news/`.
 
 Current articles:
 
-- `news/2026-long-receipt.html`
-- `news/2026-embiggen.html`
+- `news/2026-construction-management.html`
 - `news/2026-tump.html`
-- `news/2026-tickr.html`
-- `news/2026-kitchen-renovation.html`
+- `news/2026-embiggen.html`
+- `news/2025-file-compression.html`
+- `news/2025-gaussian-splats.html`
+- `news/2024-long-receipt.html`
+- `news/2024-tickr.html`
+- `news/2023-git.html`
+- `news/2023-tailscale.html`
+- `news/2022-camera.html`
+- `news/2022-kitchen-renovation.html`
 - `news/2020-patio-project.html`
 
 Article styling lives in `css/article.css`.

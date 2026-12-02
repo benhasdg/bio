@@ -38,7 +38,7 @@ cp /path/to/your/images/* "news/assets/article-name-images/"
 
 Create a new file: `news/YYYY-article-slug.html`
 
-Example: `news/2026-kitchen-renovation.html`
+Example: `news/2022-kitchen-renovation.html`
 
 ### Article Template
 
